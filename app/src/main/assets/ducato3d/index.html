@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; touch-action: none; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<script src="three.min.js"></script>
+<script>
+(() => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  document.body.appendChild(renderer.domElement);
+
+  scene.add(new THREE.AmbientLight(0xe2e8f0, 0.85));
+  const keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
+  keyLight.position.set(5, 8, 6);
+  scene.add(keyLight);
+  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.5);
+  rimLight.position.set(-6, 4, -6);
+  scene.add(rimLight);
+
+  const vanRoot = new THREE.Group();
+  scene.add(vanRoot);
+
+  // Материалы без текстур (в стиле твоего Ducato L4H2)
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.72, metalness: 0.08, transparent: true, opacity: 1.0 });
+  const blackRaptorMat = new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.88, metalness: 0.06, transparent: true, opacity: 1.0 });
+  const blackSidePanelMat = new THREE.MeshStandardMaterial({ color: 0x14171f, roughness: 0.55, metalness: 0.15, transparent: true, opacity: 1.0 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x0b1120, roughness: 0.14, metalness: 0.82, transparent: true, opacity: 0.86 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.85, transparent: true, opacity: 1.0 });
+  const plateBlueMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, transparent: true, opacity: 1.0 });
+  const sideMarkerMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.35, transparent: true, opacity: 1.0 });
+  const skeletonGreyMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.65, metalness: 0.35 });
+
+  const bodyGroup = new THREE.Group();
+  vanRoot.add(bodyGroup);
+
+  const addBox = (parent, w, h, d, mat, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  };
+
+  // Кузов Fiat Ducato 2015 L4H2
+  addBox(bodyGroup, 1.98, 2.02, 4.42, bodyMat, 0, 1.48, -0.64);
+  addBox(bodyGroup, 1.76, 0.14, 4.55, bodyMat, 0, 2.54, -0.58);
+  addBox(bodyGroup, 1.95, 1.66, 1.15, bodyMat, 0, 1.32, 1.85);
+  const roofCap = addBox(bodyGroup, 1.84, 0.42, 0.82, bodyMat, 0, 2.24, 1.98);
+  roofCap.rotation.x = 0.28;
+
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.48, 6), blackRaptorMat);
+  antenna.position.set(0, 2.58, 2.02);
+  antenna.rotation.x = -0.35;
+  bodyGroup.add(antenna);
+
+  const windshield = addBox(bodyGroup, 1.82, 0.92, 0.08, glassMat, 0, 1.74, 2.38);
+  windshield.rotation.x = -0.46;
+  addBox(bodyGroup, 0.65, 0.025, 0.03, blackRaptorMat, -0.35, 1.37, 2.59);
+  addBox(bodyGroup, 0.65, 0.025, 0.03, blackRaptorMat, 0.35, 1.37, 2.59);
+
+  // Чёрный передний бампер + решётка X290 + серебристое кольцо
+  addBox(bodyGroup, 2.04, 0.46, 0.48, blackRaptorMat, 0, 0.56, 2.92);
+  addBox(bodyGroup, 0.44, 0.32, 0.38, blackRaptorMat, -0.80, 0.86, 2.86);
+  addBox(bodyGroup, 0.44, 0.32, 0.38, blackRaptorMat, 0.80, 0.86, 2.86);
+  addBox(bodyGroup, 1.30, 0.32, 0.10, blackRaptorMat, 0, 0.90, 3.04);
+  addBox(bodyGroup, 1.24, 0.025, 0.11, chromeMat, 0, 0.90, 3.05);
+  const emblemRing = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.018, 10, 20), chromeMat);
+  emblemRing.position.set(0, 0.90, 3.10);
+  bodyGroup.add(emblemRing);
+
+  // Передний номер
+  addBox(bodyGroup, 0.52, 0.11, 0.03, bodyMat, 0, 0.56, 3.17);
+  addBox(bodyGroup, 0.06, 0.11, 0.035, plateBlueMat, -0.23, 0.56, 3.17);
+
+  // Задний чёрный бампер
+  addBox(bodyGroup, 2.04, 0.34, 0.28, blackRaptorMat, 0, 0.52, -2.88);
+
+  // Чёрные расширители колёсных арок
+  [[-0.99, 0.62, 2.05], [0.99, 0.62, 2.05], [-0.99, 0.62, -1.95], [0.99, 0.62, -1.95]].forEach(([x, y, z]) => {
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(0.41, 0.055, 8, 16, Math.PI), blackRaptorMat);
+    arch.rotation.y = Math.PI / 2;
+    arch.position.set(x, y - 0.22, z);
+    bodyGroup.add(arch);
+  });
+
+  // Чёрные боковые полосы и направляющая сдвижной двери
+  addBox(bodyGroup, 0.03, 0.72, 3.65, blackSidePanelMat, -1.0, 1.72, -0.78);
+  addBox(bodyGroup, 0.03, 0.72, 2.15, blackSidePanelMat, 1.0, 1.72, -1.52);
+  addBox(bodyGroup, 0.04, 0.05, 1.85, blackRaptorMat, 1.0, 1.24, -1.40);
+
+  // Боковые габариты
+  [-1.0, 1.0].forEach(x => {
+    [0.85, -0.55, -2.45].forEach(z => addBox(bodyGroup, 0.025, 0.05, 0.12, sideMarkerMat, x, 0.56, z));
+  });
+
+  // Капот
+  const hoodPivot = new THREE.Group();
+  hoodPivot.position.set(0, 1.28, 2.24);
+  bodyGroup.add(hoodPivot);
+  const hoodMesh = addBox(hoodPivot, 1.84, 0.14, 0.84, bodyMat, 0, -0.04, 0.42);
+  hoodMesh.rotation.x = 0.25;
+
+  // Передние двери + зеркала + ручки
+  const makeFrontDoor = (side) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.98, 1.12, 2.28);
+    bodyGroup.add(pivot);
+    addBox(pivot, 0.08, 1.38, 1.06, bodyMat, 0, 0, -0.53);
+    addBox(pivot, 0.09, 0.62, 0.84, glassMat, side * 0.01, 0.32, -0.53);
+    addBox(pivot, 0.05, 0.18, 0.05, blackRaptorMat, side * 0.05, 0.02, -0.92);
+    addBox(pivot, 0.22, 0.04, 0.04, blackRaptorMat, side * 0.12, 0.26, -0.18);
+    addBox(pivot, 0.22, 0.04, 0.04, blackRaptorMat, side * 0.12, 0.06, -0.18);
+    addBox(pivot, 0.12, 0.34, 0.15, blackRaptorMat, side * 0.24, 0.16, -0.18);
+    return pivot;
+  };
+  const leftDoorPivot = makeFrontDoor(-1);
+  const rightDoorPivot = makeFrontDoor(1);
+
+  // Боковая сдвижная дверь
+  const slidingDoor = new THREE.Group();
+  slidingDoor.position.set(0.99, 1.36, 0.42);
+  bodyGroup.add(slidingDoor);
+  addBox(slidingDoor, 0.07, 1.80, 1.38, bodyMat, 0, 0, 0);
+  addBox(slidingDoor, 0.08, 0.72, 1.32, blackSidePanelMat, 0.01, 0.36, 0);
+  addBox(slidingDoor, 0.05, 0.18, 0.05, blackRaptorMat, 0.05, -0.18, 0.56);
+
+  // Задние распашные двери
+  const rearLeftPivot = new THREE.Group();
+  rearLeftPivot.position.set(-0.97, 1.46, -2.85);
+  bodyGroup.add(rearLeftPivot);
+  addBox(rearLeftPivot, 0.95, 1.94, 0.08, bodyMat, 0.475, 0, 0);
+  addBox(rearLeftPivot, 0.82, 0.68, 0.09, blackSidePanelMat, 0.475, 0.38, -0.01);
+
+  const rearRightPivot = new THREE.Group();
+  rearRightPivot.position.set(0.97, 1.46, -2.85);
+  bodyGroup.add(rearRightPivot);
+  addBox(rearRightPivot, 0.95, 1.94, 0.08, bodyMat, -0.475, 0, 0);
+  addBox(rearRightPivot, 0.82, 0.68, 0.09, blackSidePanelMat, -0.475, 0.38, -0.01);
+
+  // Светотехника
+  const makeLightMat = (hex) => new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.06, roughness: 0.2 });
+  const headMat = makeLightMat(0xf8fafc);
+  const fogMat = makeLightMat(0xfef08a);
+  const brakeMat = makeLightMat(0xef4444);
+  const hazardMat = makeLightMat(0xf97316);
+
+  [-1, 1].forEach(side => {
+    const hl = addBox(bodyGroup, 0.38, 0.16, 0.16, headMat, side * 0.72, 1.12, 2.98);
+    hl.rotation.y = side * -0.22;
+    addBox(bodyGroup, 0.18, 0.10, 0.10, fogMat, side * 0.78, 0.56, 3.12);
+    addBox(bodyGroup, 0.15, 0.62, 0.10, brakeMat, side * 0.92, 1.12, -2.87);
+    addBox(bodyGroup, 0.14, 0.14, 0.14, hazardMat, side * 0.89, 1.13, 2.92);
+    addBox(bodyGroup, 0.15, 0.16, 0.11, hazardMat, side * 0.92, 0.74, -2.87);
+  });
+
+  // Выхлопная труба
+  const exhaustMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.55, 10), skeletonGreyMat);
+  exhaustMesh.rotation.x = Math.PI / 2;
+  exhaustMesh.position.set(-0.72, 0.36, -2.75);
+  vanRoot.add(exhaustMesh);
+
+  // Серый скелет (ДВС, КПП, ГРМ, охлаждение, ГУР, подвеска)
+  const skeletonGroup = new THREE.Group();
+  vanRoot.add(skeletonGroup);
+
+  const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.24, 24);
+  wheelGeo.rotateZ(Math.PI / 2);
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x0f1218, roughness: 0.92 });
+  const steelRimMat = new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.35, roughness: 0.65 });
+  const centerCapMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.7, roughness: 0.25 });
+  const wheelPositions = [[-0.95, 0.36, 2.05], [0.95, 0.36, 2.05], [-0.95, 0.36, -1.95], [0.95, 0.36, -1.95]];
+  wheelPositions.forEach(([x, y, z]) => {
+    const wg = new THREE.Group();
+    wg.position.set(x, y, z);
+    wg.add(new THREE.Mesh(wheelGeo, tireMat));
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.25, 18), steelRimMat);
+    rim.rotation.z = Math.PI / 2;
+    wg.add(rim);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.265, 16), centerCapMat);
+    cap.rotation.z = Math.PI / 2;
+    wg.add(cap);
+    skeletonGroup.add(wg);
+  });
+
+  [-0.58, 0.58].forEach(x => addBox(skeletonGroup, 0.10, 0.14, 5.25, skeletonGreyMat, x, 0.44, 0.1));
+
+  const engineBlock = addBox(skeletonGroup, 0.62, 0.58, 0.55, skeletonGreyMat.clone(), 0.15, 0.84, 2.38);
+  const oilMat = new THREE.MeshStandardMaterial({ color: 0x64748b, emissive: 0x000000, roughness: 0.3 });
+  addBox(skeletonGroup, 0.56, 0.24, 0.48, oilMat, 0.15, 0.58, 2.38);
+
+  const beltGroup = new THREE.Group();
+  beltGroup.position.set(0.49, 0.84, 2.38);
+  skeletonGroup.add(beltGroup);
+  const beltMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9 });
+  const beltLoop = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.034, 10, 28), beltMat);
+  beltLoop.rotation.y = Math.PI / 2;
+  beltLoop.scale.set(0.65, 1.25, 1);
+  beltGroup.add(beltLoop);
+
+  const gearboxMat = skeletonGreyMat.clone();
+  addBox(skeletonGroup, 0.46, 0.42, 0.48, gearboxMat, -0.36, 0.72, 2.38);
+
+  const coolantMat = new THREE.MeshStandardMaterial({ color: 0x64748b, emissive: 0x000000, roughness: 0.25 });
+  addBox(skeletonGroup, 1.15, 0.52, 0.09, coolantMat, 0, 0.82, 2.86);
+  addBox(skeletonGroup, 0.24, 0.22, 0.22, coolantMat, -0.68, 1.15, 2.55);
+  addBox(skeletonGroup, 0.08, 0.08, 0.45, coolantMat, 0.15, 1.02, 2.65);
+
+  const psMat = skeletonGreyMat.clone();
+  addBox(skeletonGroup, 1.25, 0.09, 0.09, psMat, 0, 0.52, 2.08);
+  addBox(skeletonGroup, 0.18, 0.18, 0.18, psMat, 0.55, 1.04, 2.58);
+
+  const springMat = skeletonGreyMat.clone();
+  const shockMat = skeletonGreyMat.clone();
+  wheelPositions.forEach(([x, , z]) => {
+    const ix = x * 0.76;
+    const shock = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.58, 10), shockMat);
+    shock.position.set(ix, 0.74, z);
+    skeletonGroup.add(shock);
+    const spring = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.36, 12, 6, true), springMat);
+    spring.position.set(ix, 0.76, z);
+    skeletonGroup.add(spring);
+  });
+
+  // Дизельный дым
+  const smokeParticles = [];
+  const smokeGeo = new THREE.SphereGeometry(0.11, 8, 8);
+  function spawnSmoke(intensity) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: intensity > 0.55 ? 0x111113 : 0x3f3f46,
+      transparent: true, opacity: 0.78
+    });
+    const p = new THREE.Mesh(smokeGeo, mat);
+    p.position.set(-0.72 + (Math.random() - 0.5) * 0.06, 0.36, -3.05);
+    p.userData = {
+      vx: (Math.random() - 0.5) * 0.012,
+      vy: 0.013 + Math.random() * 0.018,
+      vz: -(0.048 + intensity * 0.055),
+      life: 1.0
+    };
+    scene.add(p);
+    smokeParticles.push(p);
+  }
+
+  const state = {
+    yaw: 0.62, pitch: 0.25, dist: 8.6,
+    targetYaw: 0.62, targetPitch: 0.25, targetDist: 8.6,
+    xray: false, activePart: null,
+    doors: { hood: false, left: false, right: false, sliding: false, rear: false },
+    lights: { head: false, fog: false, brake: false, hazard: false },
+    revving: false, revHoldStart: 0
+  };
+
+  window.DucatoAPI = {
+    toggleDoor(name) { state.doors[name] = !state.doors[name]; },
+    toggleLight(name) { state.lights[name] = !state.lights[name]; },
+    setXRayMode(enabled) {
+      state.xray = enabled;
+      state.doors.hood = enabled;
+      if (enabled) {
+        state.targetYaw = 0.22; state.targetPitch = 0.34; state.targetDist = 5.2;
+      } else {
+        state.activePart = null;
+        state.targetYaw = 0.62; state.targetPitch = 0.25; state.targetDist = 8.6;
+      }
+    },
+    highlightPart(partId) {
+      state.activePart = partId;
+      if (!state.xray) this.setXRayMode(true);
+      if (partId === 'shocks' || partId === 'springs') {
+        state.targetYaw = 1.25; state.targetDist = 6.6;
+      } else {
+        state.targetYaw = 0.24; state.targetDist = 4.8;
+      }
+    }
+  };
+
+  let dragging = false, pointerDown = false, startX = 0, startY = 0, lastX = 0, lastY = 0, revTimer = null;
+  const dom = renderer.domElement;
+
+  dom.addEventListener('pointerdown', (e) => {
+    pointerDown = true; dragging = false;
+    startX = lastX = e.clientX; startY = lastY = e.clientY;
+    revTimer = setTimeout(() => {
+      if (pointerDown && !dragging) { state.revving = true; state.revHoldStart = performance.now(); }
+    }, 300);
+  });
+
+  dom.addEventListener('pointermove', (e) => {
+    if (!pointerDown) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    if (!dragging && Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
+      dragging = true; clearTimeout(revTimer); state.revving = false;
+    }
+    if (dragging) {
+      state.targetYaw -= dx * 0.0085;
+      state.targetPitch = Math.max(0.05, Math.min(1.25, state.targetPitch + dy * 0.0065));
+    }
+    lastX = e.clientX; lastY = e.clientY;
+  });
+
+  const endPointer = () => { pointerDown = false; dragging = false; clearTimeout(revTimer); state.revving = false; };
+  dom.addEventListener('pointerup', endPointer);
+  dom.addEventListener('pointercancel', endPointer);
+
+  const lerp = (a, b, t) => a + (b - a) * t;
+  let lastSmoke = 0;
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const t = now * 0.001;
+
+    state.yaw = lerp(state.yaw, state.targetYaw, 0.1);
+    state.pitch = lerp(state.pitch, state.targetPitch, 0.1);
+    state.dist = lerp(state.dist, state.targetDist, 0.08);
+    camera.position.set(
+      Math.sin(state.yaw) * Math.cos(state.pitch) * state.dist,
+      1.2 + Math.sin(state.pitch) * state.dist,
+      Math.cos(state.yaw) * Math.cos(state.pitch) * state.dist
+    );
+    camera.lookAt(0, 1.08, state.xray ? 1.85 : 0);
+
+    hoodPivot.rotation.x = lerp(hoodPivot.rotation.x, state.doors.hood ? -1.05 : 0, 0.12);
+    leftDoorPivot.rotation.y = lerp(leftDoorPivot.rotation.y, state.doors.left ? -1.1 : 0, 0.12);
+    rightDoorPivot.rotation.y = lerp(rightDoorPivot.rotation.y, state.doors.right ? 1.1 : 0, 0.12);
+    slidingDoor.position.z = lerp(slidingDoor.position.z, state.doors.sliding ? -0.78 : 0.42, 0.12);
+    slidingDoor.position.x = lerp(slidingDoor.position.x, state.doors.sliding ? 1.13 : 0.99, 0.12);
+    rearLeftPivot.rotation.y = lerp(rearLeftPivot.rotation.y, state.doors.rear ? -2.1 : 0, 0.12);
+    rearRightPivot.rotation.y = lerp(rearRightPivot.rotation.y, state.doors.rear ? 2.1 : 0, 0.12);
+
+    const op = state.xray ? 0.05 : 1.0;
+    [bodyMat, blackRaptorMat, blackSidePanelMat, chromeMat, plateBlueMat, sideMarkerMat].forEach(m => {
+      m.opacity = lerp(m.opacity, op, 0.1);
+      m.depthWrite = !state.xray;
+    });
+    glassMat.opacity = lerp(glassMat.opacity, state.xray ? 0.04 : 0.86, 0.1);
+
+    let revPower = 0, revHazards = false;
+    if (state.revving) {
+      const heldSec = (now - state.revHoldStart) / 1000;
+      if (heldSec < 1.25) {
+        revPower = Math.min(1, heldSec * 1.4);
+      } else {
+        revPower = 0.5 + 0.5 * Math.sin((heldSec - 1.25) * 5.4);
+        revHazards = true;
+      }
+      vanRoot.rotation.z = Math.sin(t * 28) * 0.012 * revPower + revPower * 0.022;
+      vanRoot.position.y = Math.sin(t * 36) * 0.008 * revPower;
+      if (now - lastSmoke > (90 - revPower * 52)) { spawnSmoke(revPower); lastSmoke = now; }
+    } else {
+      vanRoot.rotation.z = lerp(vanRoot.rotation.z, 0, 0.12);
+      vanRoot.position.y = lerp(vanRoot.position.y, 0, 0.12);
+    }
+
+    for (let i = smokeParticles.length - 1; i >= 0; i--) {
+      const p = smokeParticles[i];
+      p.position.x += p.userData.vx;
+      p.position.y += p.userData.vy;
+      p.position.z += p.userData.vz;
+      p.scale.multiplyScalar(1.032);
+      p.userData.life -= 0.022;
+      p.material.opacity = Math.max(0, p.userData.life * 0.7);
+      if (p.userData.life <= 0) {
+        scene.remove(p);
+        p.material.dispose();
+        smokeParticles.splice(i, 1);
+      }
+    }
+
+    const blink = Math.floor(t * 2.6) % 2 === 0;
+    headMat.emissiveIntensity = (state.lights.head || revHazards || state.activePart === 'lights') ? 2.4 : 0.06;
+    fogMat.emissiveIntensity = (state.lights.fog || state.activePart === 'lights') ? 2.1 : 0.06;
+    brakeMat.emissiveIntensity = (state.lights.brake || state.activePart === 'lights') ? 2.5 : 0.08;
+    hazardMat.emissiveIntensity = ((state.lights.hazard || revHazards) && blink) ? 2.8 : 0.06;
+
+    const pulse = 0.55 + 0.45 * Math.sin(t * 5.0);
+    const hl = (mat, active, col, em, intensity = 0.9) => {
+      mat.color.setHex(active ? col : 0x64748b);
+      mat.emissive.setHex(active ? em : 0x000000);
+      mat.emissiveIntensity = active ? intensity * pulse : 0;
+    };
+
+    hl(oilMat, state.activePart === 'engine_oil', 0xfacc15, 0xeab308, 1.1);
+    const oilActive = state.activePart === 'engine_oil';
+    engineBlock.material.opacity = oilActive ? 0.32 : 1.0;
+    if (engineBlock.material.transparent !== oilActive) {
+      engineBlock.material.transparent = oilActive;
+      engineBlock.material.needsUpdate = true;
+    }
+
+    const beltActive = state.activePart === 'timing_belt';
+    beltMat.color.setHex(beltActive ? 0x09090b : 0x64748b);
+    if (beltActive || state.revving) beltLoop.rotation.x += beltActive ? 0.14 : 0.08;
+
+    hl(coolantMat, state.activePart === 'coolant', 0xff4f8b, 0xec4899, 1.15);
+    hl(gearboxMat, state.activePart === 'gearbox_oil', 0xf59e0b, 0xd97706, 0.95);
+    hl(psMat, state.activePart === 'power_steering', 0xef4444, 0xdc2626, 0.95);
+    hl(shockMat, state.activePart === 'shocks', 0x38bdf8, 0x0284c7, 1.05);
+    hl(springMat, state.activePart === 'springs', 0x22c55e, 0x16a34a, 1.05);
+
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(animate);
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+})();
+</script>
+</body>
+</html>
