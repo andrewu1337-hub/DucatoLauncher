@@ -1,6 +1,7 @@
 package com.ducato.launcher.ui.service
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -9,8 +10,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Opacity
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,9 +25,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -34,33 +42,36 @@ import com.ducato.launcher.model.ServicePartType
 import com.ducato.launcher.model.ServiceRecord
 import kotlin.math.abs
 
-// Authentic BMW F10 / F06 640i iDrive NBT Palette
+// Authentic BMW F06 640i / F10 iDrive NBT Palette
 private val F10Bg = Color(0xFF0A0C10)
-private val F10HeaderTop = Color(0xFF1A1F28)
+private val F10StageTop = Color(0xFF1E2229)
+private val F10StageMid = Color(0xFF101318)
+private val F10HeaderTop = Color(0xFF1D222B)
 private val F10HeaderBot = Color(0xFF0E1117)
+private val F10RailBg = Color(0xFF141820)
 private val F10Panel = Color(0xFF13171F)
-private val F10Surface = Color(0xFF1B212C)
+private val F10Surface = Color(0xFF1C222D)
 private val F10CrimsonBright = Color(0xFFE23A24)
 private val F10CrimsonMid = Color(0xFF9B1B18)
 private val F10CrimsonDark = Color(0xFF231113)
 private val F10CrimsonEdge = Color(0xFFFF8F82)
-private val F10Green = Color(0xFF2ED54C)
-private val F10Amber = Color(0xFFF5A623)
-private val F10Red = Color(0xFFEF3B2D)
+private val F10Green = Color(0xFF2EE056)
+private val F10Amber = Color(0xFFFFB21A) // Exact BMW F06 640i glowing engine & gauge amber
+private val F10Red = Color(0xFFFF3E30)
 private val F10Text = Color(0xFFF3F5F8)
-private val F10Muted = Color(0xFF8B95A3)
-private val F10Divider = Color(0x14FFFFFF)
+private val F10Muted = Color(0xFF8C96A5)
+private val F10Divider = Color(0x16FFFFFF)
 
 private enum class XRayViewMode(val label: String) {
-    BODY("Кузов F10 X-Ray"),
+    BODY("Кузов F10"),
     ENGINE("Мотор 2.3 MultiJet")
 }
 
-private enum class HealthState(val label: String, val color: Color) {
-    OK("OK", F10Green),
-    SOON("СКОРО", F10Amber),
-    OVERDUE("ЗАМЕНА", F10Red),
-    UNKNOWN("НЕ ЗАДАНО", Color(0xFF6B7685))
+private enum class HealthState(val label: String, val color: Color, val engineTint: Color) {
+    OK("OK", F10Green, Color(0xFF34F062)),
+    SOON("СКОРО ТО", F10Amber, Color(0xFFFFB824)),
+    OVERDUE("ЗАМЕНА", F10Red, Color(0xFFFF4538)),
+    UNKNOWN("НЕ ЗАДАНО", Color(0xFF7D8794), Color(0xFF34F062))
 }
 
 private data class XRayHotspot(
@@ -70,8 +81,8 @@ private data class XRayHotspot(
 )
 
 private fun evaluateHealth(rec: ServiceRecord, currentOdoKm: Int): Pair<HealthState, Float> {
-    if (rec.nextChangeMileageKm <= 0) return HealthState.UNKNOWN to 0.72f
-    if (currentOdoKm <= 0) return HealthState.OK to 0.80f
+    if (rec.nextChangeMileageKm <= 0) return HealthState.UNKNOWN to 0.78f
+    if (currentOdoKm <= 0) return HealthState.OK to 0.82f
     val remaining = rec.nextChangeMileageKm - currentOdoKm
     val interval = (rec.nextChangeMileageKm - rec.lastChangedMileageKm)
         .takeIf { it > 0 } ?: rec.part.defaultIntervalKm.takeIf { it > 0 } ?: 10_000
@@ -94,53 +105,46 @@ private fun formatKm(km: Int): String {
     return if (km < 0) "-$sb" else sb.toString()
 }
 
-// Exact normalized coordinates verified on R.drawable.ducato_f10_xray (BMW F10 ghosted L4H2)
-private fun bodyHotspotsFor(part: ServicePartType): List<XRayHotspot> = when (part) {
-    ServicePartType.ENGINE_OIL -> listOf(XRayHotspot(0.285f, 0.650f, 0.155f))
-    ServicePartType.TIMING_BELT -> listOf(XRayHotspot(0.308f, 0.612f, 0.105f))
-    ServicePartType.COOLANT -> listOf(XRayHotspot(0.242f, 0.692f, 0.115f))
-    ServicePartType.GEARBOX_OIL -> listOf(XRayHotspot(0.345f, 0.725f, 0.115f))
-    ServicePartType.POWER_STEERING -> listOf(XRayHotspot(0.375f, 0.750f, 0.095f))
-    ServicePartType.SHOCKS -> listOf(
-        XRayHotspot(0.445f, 0.742f, 0.110f),
-        XRayHotspot(0.765f, 0.578f, 0.095f)
-    )
-    ServicePartType.SPRINGS -> listOf(
-        XRayHotspot(0.445f, 0.690f, 0.105f),
-        XRayHotspot(0.745f, 0.602f, 0.095f)
-    )
-    ServicePartType.LIGHTS -> listOf(
-        XRayHotspot(0.365f, 0.612f, 0.095f),
-        XRayHotspot(0.205f, 0.562f, 0.080f)
-    )
-    ServicePartType.TECH_INSPECTION -> listOf(XRayHotspot(0.500f, 0.500f, 0.240f))
+private fun diagnosticMessageFor(
+    part: ServicePartType,
+    record: ServiceRecord,
+    currentOdoKm: Int,
+    state: HealthState
+): Pair<String, String> {
+    val remKm = if (record.nextChangeMileageKm > 0 && currentOdoKm > 0) {
+        record.nextChangeMileageKm - currentOdoKm
+    } else null
+
+    return when (state) {
+        HealthState.OVERDUE -> {
+            val over = if (remKm != null) "Превышение на ${formatKm(-remKm)} км." else "Срок замены истёк."
+            "${part.title}: требуется замена!" to "$over Запланируйте обслуживание."
+        }
+        HealthState.SOON -> {
+            val left = if (remKm != null) "Осталось ${formatKm(remKm)} км." else "Скоро срок замены."
+            "${part.title} на минимуме ресурса." to "$left Рекомендуется скорая замена."
+        }
+        HealthState.OK -> {
+            val detail = when {
+                remKm != null -> "До следующей замены ${formatKm(remKm)} км."
+                record.nextChangeMileageKm > 0 -> "Следующее ТО на ${formatKm(record.nextChangeMileageKm)} км."
+                else -> "Система работает в штатном режиме."
+            }
+            "${part.title}: состояние в норме." to detail
+        }
+        HealthState.UNKNOWN -> {
+            val hint = if (part.defaultIntervalKm > 0) {
+                "Регламент ${formatKm(part.defaultIntervalKm)} км. Нажмите «ТО» для записи."
+            } else {
+                "Нажмите «ТО», чтобы указать дату или пробег."
+            }
+            "${part.title}: пробег не задан." to hint
+        }
+    }
 }
 
-// Exact normalized coordinates verified on R.drawable.ducato_f10_engine (Fiat 2.3 MultiJet F1A X-Ray)
-private fun engineHotspotsFor(part: ServicePartType): List<XRayHotspot> = when (part) {
-    ServicePartType.ENGINE_OIL -> listOf(
-        XRayHotspot(0.535f, 0.760f, 0.185f), // Oil sump / crankcase
-        XRayHotspot(0.505f, 0.585f, 0.150f)  // Pistons & crankshaft lubrication zone
-    )
-    ServicePartType.TIMING_BELT -> listOf(
-        XRayHotspot(0.640f, 0.355f, 0.125f), // Dual DOHC cam pulleys
-        XRayHotspot(0.645f, 0.585f, 0.130f)  // Toothed belt & crank pulley
-    )
-    ServicePartType.COOLANT -> listOf(
-        XRayHotspot(0.785f, 0.585f, 0.195f), // Front radiator core
-        XRayHotspot(0.745f, 0.325f, 0.090f), // Upper coolant hose
-        XRayHotspot(0.680f, 0.805f, 0.095f)  // Lower coolant hose
-    )
-    ServicePartType.GEARBOX_OIL -> listOf(
-        XRayHotspot(0.265f, 0.580f, 0.205f)  // 6-speed transaxle gearbox
-    )
-    ServicePartType.POWER_STEERING -> listOf(
-        XRayHotspot(0.680f, 0.585f, 0.115f)  // Front accessory / hydraulic drive pulley
-    )
-    else -> listOf(XRayHotspot(0.515f, 0.510f, 0.220f))
-}
-
-private fun isPowertrainDetailPart(part: ServicePartType): Boolean = when (part) {
+private fun isEngineBayPart(part: ServicePartType): Boolean = when (part) {
+    ServicePartType.ENGINE_OIL,
     ServicePartType.TIMING_BELT,
     ServicePartType.COOLANT,
     ServicePartType.GEARBOX_OIL,
@@ -148,12 +152,59 @@ private fun isPowertrainDetailPart(part: ServicePartType): Boolean = when (part)
     else -> false
 }
 
+// Exact normalized coordinates verified on R.drawable.ducato_f10_body_base (BMW F06/F10 smoked Ducato L4H2)
+private fun chassisHotspotsFor(part: ServicePartType): List<XRayHotspot> = when (part) {
+    ServicePartType.SHOCKS -> listOf(
+        XRayHotspot(0.448f, 0.785f, 0.115f),
+        XRayHotspot(0.752f, 0.585f, 0.100f)
+    )
+    ServicePartType.SPRINGS -> listOf(
+        XRayHotspot(0.448f, 0.725f, 0.110f),
+        XRayHotspot(0.742f, 0.545f, 0.095f)
+    )
+    ServicePartType.LIGHTS -> listOf(
+        XRayHotspot(0.372f, 0.655f, 0.105f),
+        XRayHotspot(0.218f, 0.595f, 0.085f)
+    )
+    ServicePartType.TECH_INSPECTION -> listOf(XRayHotspot(0.500f, 0.520f, 0.230f))
+    else -> emptyList()
+}
+
+// Exact normalized coordinates verified on R.drawable.ducato_f10_engine (Fiat 2.3 MultiJet F1A X-Ray)
+private fun engineHotspotsFor(part: ServicePartType): List<XRayHotspot> = when (part) {
+    ServicePartType.ENGINE_OIL -> listOf(
+        XRayHotspot(0.535f, 0.760f, 0.195f), // Oil sump / crankcase
+        XRayHotspot(0.505f, 0.585f, 0.155f)  // Pistons & crankshaft oil gallery
+    )
+    ServicePartType.TIMING_BELT -> listOf(
+        XRayHotspot(0.640f, 0.355f, 0.130f), // Dual DOHC cam pulleys
+        XRayHotspot(0.645f, 0.585f, 0.135f)  // Toothed timing belt & crank pulley
+    )
+    ServicePartType.COOLANT -> listOf(
+        XRayHotspot(0.785f, 0.585f, 0.200f), // Front radiator core
+        XRayHotspot(0.745f, 0.325f, 0.095f), // Upper coolant hose
+        XRayHotspot(0.680f, 0.805f, 0.095f)  // Lower coolant hose
+    )
+    ServicePartType.GEARBOX_OIL -> listOf(
+        XRayHotspot(0.265f, 0.580f, 0.215f)  // 6-speed transaxle gearbox
+    )
+    ServicePartType.POWER_STEERING -> listOf(
+        XRayHotspot(0.680f, 0.585f, 0.120f)  // Accessory / steering pump pulley
+    )
+    else -> listOf(XRayHotspot(0.515f, 0.510f, 0.220f))
+}
+
 /**
- * Full-screen authentic BMW F10 / 640i iDrive NBT Vehicle Status & Service Screen
- * for Fiat Ducato X290 L4H2 2.3 MultiJet.
- * - Supports both Portrait (Pixel 10a) and Landscape (Head Unit 1:1 F10 split-screen)
- * - Features ghosted F10 Ducato L4H2 X-Ray + Fiat 2.3 MultiJet cutaway X-Ray engine
- * - Authentic BMW F10 vertical max/min level gauge + crimson iDrive selection bar
+ * Full-screen authentic BMW F06 640i / F10 iDrive NBT Vehicle Status & Service Screen
+ * customized for Fiat Ducato X290 L4H2 2.3 MultiJet.
+ *
+ * Matches the real BMW 640i iDrive layout:
+ * - Left slim BMW iDrive icon rail + red '<' back chevron
+ * - Smoked dark metallic Ducato L4H2 with pixel-locked dynamic color-shifting 2.3 MultiJet engine
+ *   (vivid BMW Amber on warning, Emerald Green on OK, Red on overdue)
+ * - Horizontal BMW pointer line from the glowing engine directly to the right max/min vertical gauge
+ * - Top-left clean diagnostic message + 1-tap toggle to close-up Fiat 2.3 MultiJet X-Ray engine
+ * - Signature BMW F10 crimson gradient selection bar on the service list
  */
 @Composable
 fun BmwServiceScreen(
@@ -170,11 +221,18 @@ fun BmwServiceScreen(
 
     val currentRecord = records[selectedPart] ?: ServiceRecord(selectedPart)
     val (healthState, healthProgress) = evaluateHealth(currentRecord, currentOdometerKm)
-    val glowColor = if (healthState == HealthState.UNKNOWN) {
-        Color(selectedPart.highlightColorHex)
-    } else {
-        healthState.color
+
+    // Smoothly animate BMW 640i glowing engine & gauge color when switching items/states
+    val targetGlowColor = when {
+        isEngineBayPart(selectedPart) -> healthState.engineTint
+        healthState == HealthState.UNKNOWN -> Color(selectedPart.highlightColorHex)
+        else -> healthState.engineTint
     }
+    val animatedGlowColor by animateColorAsState(
+        targetValue = targetGlowColor,
+        animationSpec = tween(320),
+        label = "f06EngineGlowColor"
+    )
 
     val alertCount = remember(records, currentOdometerKm) {
         ServicePartType.entries.count { part ->
@@ -183,28 +241,28 @@ fun BmwServiceScreen(
         }
     }
 
-    // Subtle refined BMW F10 pulsing glow (zero WebGL overhead, 120 FPS smooth)
-    val infinite = rememberInfiniteTransition(label = "f10Glow")
+    // Refined breathing luminescence on the glowing engine / hotspot (120 FPS smooth)
+    val infinite = rememberInfiniteTransition(label = "f06Pulse")
     val pulse by infinite.animateFloat(
-        initialValue = 0.62f,
+        initialValue = 0.78f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
+            animation = tween(1500, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "pulse"
     )
 
     val onSelectPart: (ServicePartType) -> Unit = { part ->
-        if (part == selectedPart && part == ServicePartType.ENGINE_OIL) {
-            // Re-tapping Engine Oil smoothly flips Body X-Ray <-> 2.3 MultiJet Engine cutaway
+        if (part == selectedPart && isEngineBayPart(part)) {
+            // Re-tapping an engine item toggles smoothly between Smoked Body X-Ray <-> 2.3 MultiJet cutaway
             viewMode = if (viewMode == XRayViewMode.BODY) XRayViewMode.ENGINE else XRayViewMode.BODY
         } else {
             selectedPart = part
             viewMode = when {
-                isPowertrainDetailPart(part) -> XRayViewMode.ENGINE
-                part == ServicePartType.ENGINE_OIL -> viewMode // keep user's current view
-                else -> XRayViewMode.BODY
+                !isEngineBayPart(part) -> XRayViewMode.BODY
+                part == ServicePartType.ENGINE_OIL -> viewMode // stays in current mode (BODY on open!)
+                else -> XRayViewMode.ENGINE // zooms into 2.3 MultiJet for Timing Belt / Coolant / Gearbox / Steering
             }
         }
         editingRecord = false
@@ -218,7 +276,7 @@ fun BmwServiceScreen(
             .navigationBarsPadding()
             .imePadding()
     ) {
-        // 1. BMW F10 iDrive NBT Brushed Metallic Top Header + Signature Crimson Accent Line
+        // 1. BMW F06/F10 Top Header Bar with recessed status pill & crimson iDrive underline
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -227,95 +285,103 @@ fun BmwServiceScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(11.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(F10Panel)
-                            .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape)
-                            .clickable(onClick = onClose),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Назад",
-                            tint = F10Text,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = "Сервис и ТО",
-                            color = F10Text,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.3.sp
-                        )
-                        Text(
-                            text = "FIAT DUCATO X290 • 2.3 MULTIJET",
-                            color = F10Muted,
-                            fontSize = 9.5.sp,
-                            letterSpacing = 1.1.sp
-                        )
-                    }
-                }
-
-                // Tappable Odometer Pill
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(F10Panel)
-                        .border(
-                            1.dp,
-                            if (currentOdometerKm > 0) Color.White.copy(alpha = 0.11f) else F10Amber.copy(alpha = 0.45f),
-                            RoundedCornerShape(10.dp)
-                        )
-                        .clickable { editingOdometer = !editingOdometer }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = if (currentOdometerKm > 0) "${formatKm(currentOdometerKm)} км" else "Пробег",
-                        color = if (currentOdometerKm > 0) F10Text else F10Amber,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        text = selectedPart.title,
+                        color = F10Text,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.2.sp
                     )
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Изменить пробег",
-                        tint = F10CrimsonBright,
-                        modifier = Modifier.size(13.dp)
+                    Text(
+                        text = "• DUCATO 2.3",
+                        color = F10Muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.8.sp
                     )
+                }
+
+                // BMW F06 top-right recessed status bar (Alert badge + Odometer)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (alertCount > 0) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(F10Amber.copy(alpha = 0.16f))
+                                .border(1.dp, F10Amber.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = F10Amber,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = "$alertCount",
+                                color = F10Amber,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF10131A))
+                            .border(
+                                1.dp,
+                                if (currentOdometerKm > 0) Color.White.copy(alpha = 0.12f) else F10Amber.copy(alpha = 0.50f),
+                                RoundedCornerShape(8.dp)
+                            )
+                            .clickable { editingOdometer = !editingOdometer }
+                            .padding(horizontal = 9.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = if (currentOdometerKm > 0) "${formatKm(currentOdometerKm)} км" else "Пробег",
+                            color = if (currentOdometerKm > 0) F10Text else F10Amber,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Пробег",
+                            tint = F10CrimsonBright,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
                 }
             }
 
-            // Iconic BMW F10 iDrive red-orange horizontal accent underline
+            // Iconic BMW F06/F10 thin red-orange header accent line
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.5.dp)
                     .background(
                         Brush.horizontalGradient(
-                            listOf(
-                                F10CrimsonBright,
-                                F10CrimsonMid,
-                                Color(0x22E23A24)
-                            )
+                            listOf(F10CrimsonBright, F10CrimsonMid, Color(0x22E23A24))
                         )
                     )
             )
         }
 
-        // Optional inline odometer input bar
         if (editingOdometer) {
             OdometerEditBar(
                 currentOdometerKm = currentOdometerKm,
@@ -327,39 +393,109 @@ fun BmwServiceScreen(
             )
         }
 
-        // 2. Adaptive Body: Split-screen (Landscape head unit) OR Stacked (Portrait Pixel 10a)
-        BoxWithConstraints(
+        // 2. Main Body with Left Authentic BMW iDrive Vertical Icon Rail
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            val isLandscape = maxWidth > maxHeight && maxWidth >= 600.dp
+            // Left BMW F06 640i Slim Vertical Icon Sidebar (matching user's reference photo!)
+            BmwLeftIconRail(
+                viewMode = viewMode,
+                selectedPart = selectedPart,
+                alertCount = alertCount,
+                onBackClick = onClose,
+                onBodyClick = {
+                    viewMode = XRayViewMode.BODY
+                    editingRecord = false
+                },
+                onEngineClick = {
+                    viewMode = XRayViewMode.ENGINE
+                    if (!isEngineBayPart(selectedPart)) {
+                        selectedPart = ServicePartType.ENGINE_OIL
+                    }
+                    editingRecord = false
+                },
+                onOilClick = {
+                    selectedPart = ServicePartType.ENGINE_OIL
+                    editingRecord = false
+                },
+                onAlertsClick = {
+                    val urgent = ServicePartType.entries.firstOrNull { part ->
+                        val (st, _) = evaluateHealth(records[part] ?: ServiceRecord(part), currentOdometerKm)
+                        st == HealthState.OVERDUE || st == HealthState.SOON
+                    } ?: ServicePartType.TECH_INSPECTION
+                    onSelectPart(urgent)
+                }
+            )
 
-            if (isLandscape) {
-                // True 1:1 BMW F10 iDrive NBT Split Screen (List Left | X-Ray + Gauge Right)
-                Row(modifier = Modifier.fillMaxSize()) {
-                    BmwServiceList(
-                        records = records,
-                        selectedPart = selectedPart,
-                        currentOdometerKm = currentOdometerKm,
-                        alertCount = alertCount,
-                        onSelectPart = onSelectPart,
-                        onEditSelected = { editingRecord = !editingRecord },
-                        modifier = Modifier
-                            .weight(0.44f)
-                            .fillMaxHeight()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .fillMaxHeight()
-                            .background(F10Divider)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(0.56f)
-                            .fillMaxHeight()
-                    ) {
+            // Main Adaptive Content Area (Landscape 1:1 BMW split-screen OR Portrait stacked)
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
+                val isLandscape = maxWidth > maxHeight && maxWidth >= 540.dp
+
+                if (isLandscape) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        BmwServiceList(
+                            records = records,
+                            selectedPart = selectedPart,
+                            currentOdometerKm = currentOdometerKm,
+                            alertCount = alertCount,
+                            onSelectPart = onSelectPart,
+                            onEditSelected = { editingRecord = !editingRecord },
+                            modifier = Modifier
+                                .weight(0.42f)
+                                .fillMaxHeight()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .fillMaxHeight()
+                                .background(F10Divider)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(0.58f)
+                                .fillMaxHeight()
+                        ) {
+                            if (editingRecord) {
+                                BmwRecordEditor(
+                                    part = selectedPart,
+                                    record = currentRecord,
+                                    currentOdometerKm = currentOdometerKm,
+                                    onSave = {
+                                        onUpdateRecord(it)
+                                        editingRecord = false
+                                    },
+                                    onCancel = { editingRecord = false },
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(12.dp)
+                                )
+                            } else {
+                                Bmw640iXRayStage(
+                                    selectedPart = selectedPart,
+                                    record = currentRecord,
+                                    currentOdometerKm = currentOdometerKm,
+                                    healthState = healthState,
+                                    healthProgress = healthProgress,
+                                    glowColor = animatedGlowColor,
+                                    pulse = pulse,
+                                    viewMode = viewMode,
+                                    isLandscape = true,
+                                    onChangeViewMode = { viewMode = it },
+                                    onEditClick = { editingRecord = true },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxSize()) {
                         if (editingRecord) {
                             BmwRecordEditor(
                                 part = selectedPart,
@@ -371,81 +507,46 @@ fun BmwServiceScreen(
                                 },
                                 onCancel = { editingRecord = false },
                                 modifier = Modifier
-                                    .fillMaxSize()
+                                    .fillMaxWidth()
+                                    .weight(1f)
                                     .verticalScroll(rememberScrollState())
-                                    .padding(14.dp)
+                                    .padding(12.dp)
                             )
                         } else {
-                            BmwXRayStage(
+                            Bmw640iXRayStage(
                                 selectedPart = selectedPart,
                                 record = currentRecord,
                                 currentOdometerKm = currentOdometerKm,
                                 healthState = healthState,
                                 healthProgress = healthProgress,
-                                glowColor = glowColor,
+                                glowColor = animatedGlowColor,
                                 pulse = pulse,
                                 viewMode = viewMode,
-                                isLandscape = true,
+                                isLandscape = false,
                                 onChangeViewMode = { viewMode = it },
                                 onEditClick = { editingRecord = true },
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(F10Divider)
+                            )
+
+                            BmwServiceList(
+                                records = records,
+                                selectedPart = selectedPart,
+                                currentOdometerKm = currentOdometerKm,
+                                alertCount = alertCount,
+                                onSelectPart = onSelectPart,
+                                onEditSelected = { editingRecord = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
                             )
                         }
-                    }
-                }
-            } else {
-                // Portrait Pixel 10a Layout: X-Ray + Vertical Gauge on Top, F10 Service List Below
-                Column(modifier = Modifier.fillMaxSize()) {
-                    if (editingRecord) {
-                        BmwRecordEditor(
-                            part = selectedPart,
-                            record = currentRecord,
-                            currentOdometerKm = currentOdometerKm,
-                            onSave = {
-                                onUpdateRecord(it)
-                                editingRecord = false
-                            },
-                            onCancel = { editingRecord = false },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 14.dp, vertical = 12.dp)
-                        )
-                    } else {
-                        BmwXRayStage(
-                            selectedPart = selectedPart,
-                            record = currentRecord,
-                            currentOdometerKm = currentOdometerKm,
-                            healthState = healthState,
-                            healthProgress = healthProgress,
-                            glowColor = glowColor,
-                            pulse = pulse,
-                            viewMode = viewMode,
-                            isLandscape = false,
-                            onChangeViewMode = { viewMode = it },
-                            onEditClick = { editingRecord = true },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(F10Divider)
-                        )
-
-                        BmwServiceList(
-                            records = records,
-                            selectedPart = selectedPart,
-                            currentOdometerKm = currentOdometerKm,
-                            alertCount = alertCount,
-                            onSelectPart = onSelectPart,
-                            onEditSelected = { editingRecord = true },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                        )
                     }
                 }
             }
@@ -453,8 +554,134 @@ fun BmwServiceScreen(
     }
 }
 
+/**
+ * Slim left vertical BMW F06/F10 iDrive Vehicle Status icon sidebar
+ * with the signature red '<' back chevron on its inner edge.
+ */
 @Composable
-private fun BmwXRayStage(
+private fun BmwLeftIconRail(
+    viewMode: XRayViewMode,
+    selectedPart: ServicePartType,
+    alertCount: Int,
+    onBackClick: () -> Unit,
+    onBodyClick: () -> Unit,
+    onEngineClick: () -> Unit,
+    onOilClick: () -> Unit,
+    onAlertsClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxHeight()
+            .background(F10RailBg)
+    ) {
+        Column(
+            modifier = Modifier
+                .width(40.dp)
+                .fillMaxHeight()
+                .padding(vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Iconic BMW red '<' back chevron (from the user's 640i photo!)
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(F10CrimsonBright.copy(alpha = 0.14f))
+                    .clickable(onClick = onBackClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = "Назад",
+                    tint = F10CrimsonBright,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .width(22.dp)
+                    .height(1.dp)
+                    .background(F10Divider)
+            )
+
+            BmwRailIcon(
+                icon = Icons.Default.DirectionsCar,
+                label = "Кузов X-Ray",
+                active = viewMode == XRayViewMode.BODY,
+                onClick = onBodyClick
+            )
+            BmwRailIcon(
+                icon = Icons.Default.Build,
+                label = "Мотор 2.3",
+                active = viewMode == XRayViewMode.ENGINE,
+                onClick = onEngineClick
+            )
+            BmwRailIcon(
+                icon = Icons.Default.Opacity,
+                label = "Масло ДВС",
+                active = selectedPart == ServicePartType.ENGINE_OIL,
+                onClick = onOilClick
+            )
+            BmwRailIcon(
+                icon = if (alertCount > 0) Icons.Default.Warning else Icons.Default.Speed,
+                label = "Статус",
+                active = false,
+                tintOverride = if (alertCount > 0) F10Amber else null,
+                onClick = onAlertsClick
+            )
+        }
+
+        // Thin vertical metallic chrome separator
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .fillMaxHeight()
+                .background(Color.White.copy(alpha = 0.09f))
+        )
+    }
+}
+
+@Composable
+private fun BmwRailIcon(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    tintOverride: Color? = null,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (active) F10CrimsonBright.copy(alpha = 0.22f) else Color.Transparent)
+            .then(
+                if (active) Modifier.border(1.dp, F10CrimsonBright.copy(alpha = 0.70f), RoundedCornerShape(8.dp))
+                else Modifier
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tintOverride ?: if (active) Color.White else F10Muted,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+/**
+ * Exact BMW F06 640i iDrive NBT X-Ray Stage:
+ * - Brushed charcoal studio backdrop
+ * - Top-left clean white BMW diagnostic sentence
+ * - Smoked Ducato L4H2 with pixel-locked dynamic color-shifting 3D Fiat 2.3 MultiJet engine
+ *   (or close-up Fiat 2.3 MultiJet cutaway X-Ray)
+ * - Horizontal BMW pointer beam from the glowing engine directly to the right max/min gauge
+ */
+@Composable
+private fun Bmw640iXRayStage(
     selectedPart: ServicePartType,
     record: ServiceRecord,
     currentOdometerKm: Int,
@@ -468,82 +695,117 @@ private fun BmwXRayStage(
     onEditClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val remKm = if (record.nextChangeMileageKm > 0 && currentOdometerKm > 0) {
-        record.nextChangeMileageKm - currentOdometerKm
-    } else null
+    val (diagLine1, diagLine2) = diagnosticMessageFor(selectedPart, record, currentOdometerKm, healthState)
+    val engineBayActive = isEngineBayPart(selectedPart)
 
     Column(
         modifier = modifier
-            .background(F10Bg)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .background(
+                Brush.verticalGradient(
+                    0f to F10StageTop,
+                    0.42f to F10StageMid,
+                    1f to F10Bg
+                )
+            )
+            .padding(start = 10.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Segmented BMW iDrive View Mode Switcher: Кузов F10 X-Ray | Мотор 2.3 MultiJet
+        // Top Row inside Stage: BMW 640i Diagnostic Text (left) + View Switcher / Edit (right)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
+            Column(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(F10Panel)
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
-                    .padding(2.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    .weight(1f)
+                    .padding(end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                XRayViewMode.entries.forEach { mode ->
-                    val active = mode == viewMode
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                if (active) {
-                                    Brush.horizontalGradient(listOf(F10CrimsonBright, F10CrimsonMid))
-                                } else {
-                                    Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
-                                }
-                            )
-                            .clickable { onChangeViewMode(mode) }
-                            .padding(horizontal = 11.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = mode.label,
-                            color = if (active) Color.White else F10Muted,
-                            fontSize = 11.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
-                        )
-                    }
-                }
-            }
-
-            // BMW Status Pill
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(healthState.color.copy(alpha = 0.14f))
-                    .border(1.dp, healthState.color.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(healthState.color)
+                Text(
+                    text = diagLine1,
+                    color = F10Text,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 16.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = healthState.label,
-                    color = healthState.color,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp
+                    text = diagLine2,
+                    color = when (healthState) {
+                        HealthState.OVERDUE -> F10Red
+                        HealthState.SOON -> F10Amber
+                        else -> F10Muted
+                    },
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
+            }
+
+            // Compact BMW View Toggle + Edit TO chip
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(F10Panel)
+                        .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(8.dp))
+                        .padding(2.dp)
+                ) {
+                    XRayViewMode.entries.forEach { mode ->
+                        val active = mode == viewMode
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    if (active) Brush.horizontalGradient(listOf(F10CrimsonBright, F10CrimsonMid))
+                                    else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                                )
+                                .clickable { onChangeViewMode(mode) }
+                                .padding(horizontal = 7.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = if (mode == XRayViewMode.BODY) "Кузов" else "2.3",
+                                color = if (active) Color.White else F10Muted,
+                                fontSize = 10.5.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(F10Surface)
+                        .border(1.dp, F10CrimsonBright.copy(alpha = 0.50f), RoundedCornerShape(8.dp))
+                        .clickable(onClick = onEditClick)
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Изменить ТО",
+                        tint = F10CrimsonEdge,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = "ТО",
+                        color = F10Text,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
 
-        // Main BMW F10 X-Ray Visual + Vertical max/min Resource Gauge
+        // Main BMW F06 640i Viewport: Smoked Ducato X-Ray (or 2.3 MultiJet Engine) + Right max/min Gauge
         Row(
             modifier = if (isLandscape) {
                 Modifier
@@ -556,7 +818,7 @@ private fun BmwXRayStage(
             },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left: High-res X-Ray Image (Body or 2.3 MultiJet Engine) + Dynamic Semantic Highlight
+            // Left: 16:9 X-Ray Stage (tap to flip Body <-> 2.3 MultiJet Engine)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -571,9 +833,9 @@ private fun BmwXRayStage(
                 Crossfade(
                     targetState = viewMode,
                     animationSpec = tween(260),
-                    label = "xrayViewCrossfade"
+                    label = "f06ViewCrossfade"
                 ) { mode ->
-                    // Guarantee exact 16:9 box so Image and Canvas hotspots align 1:1 on every screen ratio
+                    // Exact 16:9 fitted box so Base, Engine Mask, and Canvas align 1:1 on every screen ratio
                     BoxWithConstraints(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
@@ -591,88 +853,172 @@ private fun BmwXRayStage(
                         }
 
                         Box(modifier = fitModifier) {
-                            Image(
-                                painter = painterResource(
-                                    id = if (mode == XRayViewMode.BODY) {
-                                        R.drawable.ducato_f10_xray
-                                    } else {
-                                        R.drawable.ducato_f10_engine
-                                    }
-                                ),
-                                contentDescription = mode.label,
-                                contentScale = ContentScale.FillBounds,
-                                modifier = Modifier.fillMaxSize()
-                            )
+                            if (mode == XRayViewMode.BODY) {
+                                // Layer 1: Pure dark smoked metallic BMW F06 Ducato L4H2 X-Ray
+                                Image(
+                                    painter = painterResource(id = R.drawable.ducato_f10_body_base),
+                                    contentDescription = "Ducato L4H2 X-Ray",
+                                    contentScale = ContentScale.FillBounds,
+                                    modifier = Modifier.fillMaxSize()
+                                )
 
-                            // Soft edge vignette blending seamlessly into #0A0C10
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            0f to F10Bg.copy(alpha = 0.50f),
-                                            0.12f to Color.Transparent,
-                                            0.88f to Color.Transparent,
-                                            1f to F10Bg.copy(alpha = 0.85f)
+                                // Layer 2: Pixel-locked 3D Fiat 2.3 MultiJet Engine glowing vividly in BMW Amber/Green/Red!
+                                if (engineBayActive) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.ducato_f10_engine_mask),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.FillBounds,
+                                        colorFilter = ColorFilter.tint(glowColor, BlendMode.Modulate),
+                                        alpha = 0.88f + 0.12f * pulse,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+
+                                // Soft blend edge vignette
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                0f to F10StageMid.copy(alpha = 0.45f),
+                                                0.12f to Color.Transparent,
+                                                0.88f to Color.Transparent,
+                                                1f to F10Bg.copy(alpha = 0.82f)
+                                            )
                                         )
-                                    )
-                            )
+                                )
 
-                            // BMW F10 Volumetric Component Highlight Overlay
-                            val hotspots = if (mode == XRayViewMode.BODY) {
-                                bodyHotspotsFor(selectedPart)
+                                // Layer 3: Iconic BMW 640i horizontal silver pointer line from glowing engine -> right max/min gauge
+                                // OR crisp semantic glow for non-engine chassis parts (shocks/springs/lights)
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    if (engineBayActive) {
+                                        val engOrigin = Offset(size.width * 0.34f, size.height * 0.675f)
+                                        val softR = size.minDimension * 0.19f
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(
+                                                    glowColor.copy(alpha = 0.24f * pulse),
+                                                    glowColor.copy(alpha = 0.08f * pulse),
+                                                    Color.Transparent
+                                                ),
+                                                center = Offset(size.width * 0.295f, size.height * 0.675f),
+                                                radius = softR
+                                            ),
+                                            radius = softR,
+                                            center = Offset(size.width * 0.295f, size.height * 0.675f)
+                                        )
+
+                                        // Horizontal BMW F06 640i luminous connector beam across the vehicle toward the right gauge
+                                        val lineEnd = Offset(size.width * 0.99f, engOrigin.y)
+                                        drawLine(
+                                            brush = Brush.horizontalGradient(
+                                                0f to Color.White.copy(alpha = 0.85f),
+                                                0.65f to Color.White.copy(alpha = 0.50f),
+                                                1f to glowColor.copy(alpha = 0.65f)
+                                            ),
+                                            start = engOrigin,
+                                            end = lineEnd,
+                                            strokeWidth = 1.3.dp.toPx()
+                                        )
+                                        drawCircle(
+                                            color = glowColor,
+                                            radius = 3.5.dp.toPx(),
+                                            center = engOrigin
+                                        )
+                                        drawCircle(
+                                            color = Color.White,
+                                            radius = 1.8.dp.toPx(),
+                                            center = engOrigin
+                                        )
+                                    } else {
+                                        chassisHotspotsFor(selectedPart).forEach { spot ->
+                                            val c = Offset(size.width * spot.fx, size.height * spot.fy)
+                                            val r = size.minDimension * spot.radiusScale * (0.94f + 0.12f * pulse)
+                                            drawCircle(
+                                                brush = Brush.radialGradient(
+                                                    colors = listOf(
+                                                        glowColor.copy(alpha = 0.55f * pulse),
+                                                        glowColor.copy(alpha = 0.20f * pulse),
+                                                        Color.Transparent
+                                                    ),
+                                                    center = c,
+                                                    radius = r
+                                                ),
+                                                radius = r,
+                                                center = c
+                                            )
+                                            drawCircle(
+                                                color = glowColor.copy(alpha = 0.85f),
+                                                radius = 8.dp.toPx(),
+                                                center = c,
+                                                style = Stroke(width = 1.4.dp.toPx())
+                                            )
+                                            drawCircle(color = Color.White, radius = 2.4.dp.toPx(), center = c)
+                                        }
+                                    }
+                                }
                             } else {
-                                engineHotspotsFor(selectedPart)
-                            }
+                                // Close-up Fiat Ducato 2.3 MultiJet (Iveco F1A) X-Ray Cutaway Engine
+                                Image(
+                                    painter = painterResource(id = R.drawable.ducato_f10_engine),
+                                    contentDescription = "Fiat 2.3 MultiJet X-Ray",
+                                    contentScale = ContentScale.FillBounds,
+                                    modifier = Modifier.fillMaxSize()
+                                )
 
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                hotspots.forEach { spot ->
-                                    val center = Offset(size.width * spot.fx, size.height * spot.fy)
-                                    val outerR = size.minDimension * spot.radiusScale * (0.94f + 0.14f * pulse)
-                                    val innerR = outerR * 0.48f
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                0f to F10StageMid.copy(alpha = 0.40f),
+                                                0.12f to Color.Transparent,
+                                                0.88f to Color.Transparent,
+                                                1f to F10Bg.copy(alpha = 0.82f)
+                                            )
+                                        )
+                                )
 
-                                    // Wide volumetric BMW X-Ray glow illuminating the metallic assembly
-                                    drawCircle(
-                                        brush = Brush.radialGradient(
-                                            colors = listOf(
-                                                glowColor.copy(alpha = 0.42f * pulse),
-                                                glowColor.copy(alpha = 0.18f * pulse),
-                                                Color.Transparent
+                                val hotspots = engineHotspotsFor(selectedPart)
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    hotspots.forEach { spot ->
+                                        val c = Offset(size.width * spot.fx, size.height * spot.fy)
+                                        val outerR = size.minDimension * spot.radiusScale * (0.94f + 0.12f * pulse)
+                                        val innerR = outerR * 0.52f
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(
+                                                    glowColor.copy(alpha = 0.48f * pulse),
+                                                    glowColor.copy(alpha = 0.20f * pulse),
+                                                    Color.Transparent
+                                                ),
+                                                center = c,
+                                                radius = outerR
                                             ),
-                                            center = center,
-                                            radius = outerR
-                                        ),
-                                        radius = outerR,
-                                        center = center
-                                    )
-
-                                    // Focused luminous core glow
-                                    drawCircle(
-                                        brush = Brush.radialGradient(
-                                            colors = listOf(
-                                                glowColor.copy(alpha = 0.55f * pulse),
-                                                glowColor.copy(alpha = 0.14f * pulse),
-                                                Color.Transparent
+                                            radius = outerR,
+                                            center = c
+                                        )
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(
+                                                    glowColor.copy(alpha = 0.62f * pulse),
+                                                    glowColor.copy(alpha = 0.16f * pulse),
+                                                    Color.Transparent
+                                                ),
+                                                center = c,
+                                                radius = innerR
                                             ),
-                                            center = center,
-                                            radius = innerR
-                                        ),
-                                        radius = innerR,
-                                        center = center
-                                    )
-
-                                    // Crisp thin technical ring (OEM diagnostic look)
-                                    drawCircle(
-                                        color = glowColor.copy(alpha = 0.72f * pulse),
-                                        radius = 9.dp.toPx() + 3.dp.toPx() * pulse,
-                                        center = center,
-                                        style = Stroke(width = 1.4.dp.toPx())
-                                    )
-                                    drawCircle(
-                                        color = Color.White.copy(alpha = 0.92f),
-                                        radius = 2.6.dp.toPx(),
-                                        center = center
-                                    )
+                                            radius = innerR,
+                                            center = c
+                                        )
+                                        drawCircle(
+                                            color = glowColor.copy(alpha = 0.80f),
+                                            radius = 9.dp.toPx() + 2.dp.toPx() * pulse,
+                                            center = c,
+                                            style = Stroke(width = 1.4.dp.toPx())
+                                        )
+                                        drawCircle(color = Color.White, radius = 2.5.dp.toPx(), center = c)
+                                    }
                                 }
                             }
                         }
@@ -680,202 +1026,129 @@ private fun BmwXRayStage(
                 }
             }
 
-            // Right: Authentic BMW F10 Vertical max / min Resource Level Bar
-            BmwVerticalLevelGauge(
+            // Right: Exact BMW F06 640i Vertical max / min Oil & Resource Level Bar
+            Bmw640iVerticalGauge(
                 progress = healthProgress,
-                fillColor = if (healthState == HealthState.UNKNOWN) Color(0xFF475569) else healthState.color,
+                fillColor = if (healthState == HealthState.UNKNOWN) F10Green else healthState.engineTint,
                 modifier = Modifier
-                    .width(44.dp)
+                    .width(50.dp)
                     .fillMaxHeight()
-                    .padding(vertical = 8.dp, horizontal = 2.dp)
+                    .padding(vertical = 4.dp)
             )
-        }
-
-        // Bottom BMW F10 Readout Strip (matches "07/2037 • in 8000 mi" below vehicle in iDrive)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(F10Panel)
-                .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = selectedPart.title,
-                        color = F10Text,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (remKm != null) {
-                        Text(
-                            text = if (remKm > 0) "через ${formatKm(remKm)} км" else "просрочено ${formatKm(-remKm)} км",
-                            color = if (remKm <= 0) F10Red else healthState.color,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                val subInfo = buildString {
-                    if (record.lastChangedDate != "Не указано") {
-                        append("Замена: ${record.lastChangedDate}")
-                        if (record.lastChangedMileageKm > 0) {
-                            append(" (${formatKm(record.lastChangedMileageKm)} км)")
-                        }
-                    } else if (selectedPart.defaultIntervalKm > 0) {
-                        append("Регламент: каждые ${formatKm(selectedPart.defaultIntervalKm)} км")
-                    } else {
-                        append("Проверка по состоянию / сроку")
-                    }
-                    if (record.notes.isNotBlank()) {
-                        append(" • ${record.notes}")
-                    }
-                }
-                Text(
-                    text = subInfo,
-                    color = F10Muted,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(Modifier.width(8.dp))
-
-            // Compact BMW Edit Action Pill
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(F10Surface)
-                    .border(1.dp, F10CrimsonBright.copy(alpha = 0.45f), RoundedCornerShape(9.dp))
-                    .clickable(onClick = onEditClick)
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = "Изменить ТО",
-                    tint = F10CrimsonEdge,
-                    modifier = Modifier.size(13.dp)
-                )
-                Text(
-                    text = "ТО",
-                    color = F10Text,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
         }
     }
 }
 
 /**
- * Iconic BMW F10 640i iDrive vertical max/min bar gauge placed right next to the X-Ray render.
+ * Exact BMW F06 640i iDrive NBT vertical max / min gauge from the reference photo:
+ * - 'max' label positioned cleanly to the left of the upper tick
+ * - 'min' label positioned cleanly to the left of the lower tick (~72% down)
+ * - Tall slim recessed dark metallic bar rising from bottom in matching BMW Amber / Green / Red
  */
 @Composable
-private fun BmwVerticalLevelGauge(
+private fun Bmw640iVerticalGauge(
     progress: Float,
     fillColor: Color,
     modifier: Modifier = Modifier
 ) {
+    // Map health progress [0..1] onto BMW F06 bar where 0 = below min, 0.15 = right at min (28% height), 1.0 = max (86% height)
+    val mappedLevel = (0.12f + progress.coerceIn(0f, 1f) * 0.74f)
     val animatedFill by animateFloatAsState(
-        targetValue = progress.coerceIn(0.05f, 1f),
+        targetValue = mappedLevel,
         animationSpec = tween(420, easing = FastOutSlowInEasing),
-        label = "bmwGaugeFill"
+        label = "f06GaugeFill"
     )
 
-    Column(
+    Row(
         modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.End
     ) {
-        Text(
-            text = "max",
-            color = F10Muted,
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.4.sp
-        )
+        // Left-aligned max & min labels matching the exact positions on the 640i screen
+        Box(
+            modifier = Modifier
+                .width(28.dp)
+                .fillMaxHeight()
+                .padding(end = 4.dp)
+        ) {
+            Text(
+                text = "max",
+                color = F10Text.copy(alpha = 0.80f),
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 8.dp)
+            )
+            Text(
+                text = "min",
+                color = F10Text.copy(alpha = 0.80f),
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(bottom = 26.dp)
+            )
+        }
 
+        // Tall slim BMW vertical channel
         Canvas(
             modifier = Modifier
-                .weight(1f)
-                .width(24.dp)
-                .padding(vertical = 5.dp)
+                .width(16.dp)
+                .fillMaxHeight()
+                .padding(vertical = 6.dp)
         ) {
-            val barWidth = 9.dp.toPx()
-            val barLeft = (size.width - barWidth) / 2f
-            val corner = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+            val barW = 7.dp.toPx()
+            val barLeft = (size.width - barW) / 2f
+            val corner = CornerRadius(2.dp.toPx(), 2.dp.toPx())
 
-            // Dark metallic recessed gauge tube
+            // Recessed dark glass tube
             drawRoundRect(
-                color = Color(0xFF1A202B),
+                color = Color(0xFF161A22),
                 topLeft = Offset(barLeft, 0f),
-                size = Size(barWidth, size.height),
+                size = Size(barW, size.height),
                 cornerRadius = corner
             )
             drawRoundRect(
-                color = Color.White.copy(alpha = 0.16f),
+                color = Color.White.copy(alpha = 0.24f),
                 topLeft = Offset(barLeft, 0f),
-                size = Size(barWidth, size.height),
+                size = Size(barW, size.height),
                 cornerRadius = corner,
                 style = Stroke(width = 1.dp.toPx())
             )
 
-            // Semantic glowing resource level fill rising from bottom (min -> max)
-            val fillH = (size.height * animatedFill).coerceAtLeast(5.dp.toPx())
+            // Vivid glowing BMW fill bar rising from bottom
+            val fillH = (size.height * animatedFill).coerceAtLeast(6.dp.toPx())
             val fillTop = size.height - fillH
             drawRoundRect(
                 brush = Brush.verticalGradient(
-                    colors = listOf(fillColor, fillColor.copy(alpha = 0.65f)),
+                    colors = listOf(fillColor, fillColor.copy(alpha = 0.78f)),
                     startY = fillTop,
                     endY = size.height
                 ),
                 topLeft = Offset(barLeft + 1.dp.toPx(), fillTop),
-                size = Size(barWidth - 2.dp.toPx(), fillH),
-                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                size = Size(barW - 2.dp.toPx(), fillH),
+                cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
             )
 
-            // Subtle BMW tick marks on left side of gauge tube
-            val ticks = listOf(0.02f, 0.25f, 0.5f, 0.75f, 0.98f)
-            ticks.forEach { frac ->
-                val y = size.height * frac
+            // Crisp white horizontal max (14% from top) & min (74% from top) tick lines
+            val maxY = size.height * 0.14f
+            val minY = size.height * 0.74f
+            listOf(maxY, minY).forEach { y ->
                 drawLine(
-                    color = Color.White.copy(alpha = if (frac == 0.02f || frac == 0.98f) 0.55f else 0.24f),
-                    start = Offset(barLeft - 5.dp.toPx(), y),
-                    end = Offset(barLeft - 1.5.dp.toPx(), y),
-                    strokeWidth = 1.dp.toPx()
+                    color = Color.White.copy(alpha = 0.75f),
+                    start = Offset(barLeft - 4.dp.toPx(), y),
+                    end = Offset(barLeft + barW + 2.dp.toPx(), y),
+                    strokeWidth = 1.2.dp.toPx()
                 )
             }
         }
-
-        Text(
-            text = "min",
-            color = F10Muted,
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.4.sp
-        )
     }
 }
 
 /**
  * Signature BMW F10 iDrive NBT "Service required" vertical list
- * featuring neon green OK / amber ⚠ / red ! status marks and crimson gradient active highlight bar.
+ * with neon green OK / amber warning triangles and iconic crimson gradient active bar.
  */
 @Composable
 private fun BmwServiceList(
@@ -888,28 +1161,27 @@ private fun BmwServiceList(
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.background(F10Bg)) {
-        // Section header strip
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color(0xFF0E1218))
-                .padding(horizontal = 14.dp, vertical = 7.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "ТРЕБУЕМОЕ ОБСЛУЖИВАНИЕ",
                 color = F10Muted,
-                fontSize = 10.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.0.sp
             )
             Text(
                 text = if (alertCount == 0) "ВСЕ СИСТЕМЫ OK" else "ВНИМАНИЕ: $alertCount",
                 color = if (alertCount == 0) F10Green else F10Amber,
-                fontSize = 10.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 0.7.sp
+                letterSpacing = 0.6.sp
             )
         }
 
@@ -924,7 +1196,7 @@ private fun BmwServiceList(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            contentPadding = PaddingValues(bottom = 10.dp)
+            contentPadding = PaddingValues(bottom = 8.dp)
         ) {
             items(
                 items = ServicePartType.entries,
@@ -932,14 +1204,12 @@ private fun BmwServiceList(
             ) { part ->
                 val rec = records[part] ?: ServiceRecord(part)
                 val (state, _) = evaluateHealth(rec, currentOdometerKm)
-                val isSelected = part == selectedPart
-
                 BmwServiceListRow(
                     part = part,
                     record = rec,
                     state = state,
                     currentOdometerKm = currentOdometerKm,
-                    selected = isSelected,
+                    selected = part == selectedPart,
                     onClick = { onSelectPart(part) },
                     onEditClick = onEditSelected
                 )
@@ -963,8 +1233,7 @@ private fun BmwServiceListRow(
     } else null
 
     val rightLabel = when {
-        remKm != null && remKm > 0 -> "${formatKm(remKm)} км"
-        remKm != null && remKm <= 0 -> "${formatKm(remKm)} км"
+        remKm != null -> "${formatKm(remKm)} км"
         record.nextChangeMileageKm > 0 -> "до ${formatKm(record.nextChangeMileageKm)}"
         record.lastChangedDate != "Не указано" -> record.lastChangedDate
         else -> "—"
@@ -973,7 +1242,7 @@ private fun BmwServiceListRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(52.dp)
             .background(
                 if (selected) {
                     Brush.horizontalGradient(
@@ -987,7 +1256,6 @@ private fun BmwServiceListRow(
             )
             .clickable(onClick = onClick)
     ) {
-        // Signature BMW F10 glowing top & bottom hairline borders on active row
         if (selected) {
             Box(
                 modifier = Modifier
@@ -1011,7 +1279,6 @@ private fun BmwServiceListRow(
                         )
                     )
             )
-            // Left bright accent bar
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
@@ -1024,7 +1291,7 @@ private fun BmwServiceListRow(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp)
+                    .padding(horizontal = 12.dp)
                     .height(0.6.dp)
                     .background(F10Divider)
             )
@@ -1033,44 +1300,40 @@ private fun BmwServiceListRow(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left BMW F10 Status Mark: OK (neon green) / Warning triangle (amber/red) / —
             Box(
-                modifier = Modifier.width(34.dp),
+                modifier = Modifier.width(32.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 when (state) {
                     HealthState.OK -> Text(
                         text = "OK",
                         color = if (selected) Color(0xFF7BFF8F) else F10Green,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.3.sp
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                     HealthState.SOON -> Icon(
                         imageVector = Icons.Default.Warning,
                         contentDescription = "Скоро ТО",
                         tint = F10Amber,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     HealthState.OVERDUE -> Icon(
                         imageVector = Icons.Default.Warning,
                         contentDescription = "Просрочено",
                         tint = if (selected) Color(0xFFFFD4CE) else F10Red,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     HealthState.UNKNOWN -> Text(
                         text = "—",
-                        color = if (selected) Color.White.copy(alpha = 0.7f) else F10Muted,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium
+                        color = if (selected) Color.White.copy(alpha = 0.75f) else F10Muted,
+                        fontSize = 13.sp
                     )
                 }
             }
 
-            // Center: Part Title + compact subtitle
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.Center
@@ -1078,7 +1341,7 @@ private fun BmwServiceListRow(
                 Text(
                     text = part.title,
                     color = if (selected) Color.White else F10Text,
-                    fontSize = 14.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1092,17 +1355,16 @@ private fun BmwServiceListRow(
                     Text(
                         text = detail,
                         color = if (selected) Color.White.copy(alpha = 0.78f) else F10Muted,
-                        fontSize = 10.5.sp,
+                        fontSize = 10.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            // Right: Remaining km / due readout + quick edit icon when selected
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Text(
                     text = rightLabel,
@@ -1111,13 +1373,13 @@ private fun BmwServiceListRow(
                         selected -> Color.White
                         else -> F10Muted
                     },
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                 )
                 if (selected) {
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(26.dp)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.16f))
                             .clickable(onClick = onEditClick),
@@ -1127,7 +1389,7 @@ private fun BmwServiceListRow(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Редактировать",
                             tint = Color.White,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(13.dp)
                         )
                     }
                 }
@@ -1149,7 +1411,7 @@ private fun OdometerEditBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(F10Panel)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -1201,14 +1463,14 @@ private fun BmwRecordEditor(
     }
     var notes by remember(part) { mutableStateOf(record.notes) }
 
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(14.dp)
     Column(
         modifier = modifier
             .clip(cardShape)
             .background(F10Panel)
             .border(1.dp, F10CrimsonBright.copy(alpha = 0.45f), cardShape)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1226,7 +1488,7 @@ private fun BmwRecordEditor(
                 Text(
                     text = part.title,
                     color = F10Text,
-                    fontSize = 18.sp,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -1244,7 +1506,7 @@ private fun BmwRecordEditor(
             onValueChange = { date = it },
             label = { Text("Дата замены (напр. 14.12.2026)") },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             colors = f10FieldColors(),
             modifier = Modifier.fillMaxWidth()
         )
@@ -1261,7 +1523,7 @@ private fun BmwRecordEditor(
                 },
                 label = { Text("Пробег (км)") },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 colors = f10FieldColors(),
                 modifier = Modifier.weight(1f)
             )
@@ -1270,7 +1532,7 @@ private fun BmwRecordEditor(
                 onValueChange = { nextMileage = it.filter { c -> c.isDigit() } },
                 label = { Text("След. ТО (км)") },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 colors = f10FieldColors(),
                 modifier = Modifier.weight(1f)
             )
@@ -1281,7 +1543,7 @@ private fun BmwRecordEditor(
             onValueChange = { notes = it },
             label = { Text("Заметки (масло 5W-30, бренд, артикул)") },
             maxLines = 2,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             colors = f10FieldColors(),
             modifier = Modifier.fillMaxWidth()
         )
@@ -1289,10 +1551,10 @@ private fun BmwRecordEditor(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
                 onClick = onCancel,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .height(46.dp)
+                    .height(44.dp)
             ) {
                 Text("Отмена", color = F10Muted)
             }
@@ -1309,14 +1571,14 @@ private fun BmwRecordEditor(
                         )
                     )
                 },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = F10CrimsonBright,
                     contentColor = Color.White
                 ),
                 modifier = Modifier
                     .weight(1f)
-                    .height(46.dp)
+                    .height(44.dp)
             ) {
                 Text("Сохранить", fontWeight = FontWeight.SemiBold)
             }
