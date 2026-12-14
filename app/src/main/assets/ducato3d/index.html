@@ -157,24 +157,40 @@
     return new THREE.CanvasTexture(c);
   };
 
-  // Czech Rear License Plate "CZ 5SB 657" mounted on LEFT (+X) rear door!
+  // Authentic Czech Rear License Plate "CZ  5SB  657" with tall DIN lettering & red/green STK stickers!
   const makeCzechPlateTex = () => {
     const c = document.createElement('canvas');
-    c.width = 512; c.height = 128;
+    c.width = 520; c.height = 112;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#f2f4f7'; ctx.fillRect(0, 0, 512, 128);
-    ctx.strokeStyle = '#111418'; ctx.lineWidth = 8; ctx.strokeRect(4, 4, 504, 120);
-    ctx.fillStyle = '#003399'; ctx.fillRect(8, 8, 56, 112);
+    ctx.fillStyle = '#f4f6f9'; ctx.fillRect(0, 0, 520, 112);
+    ctx.strokeStyle = '#0e1116'; ctx.lineWidth = 6; ctx.strokeRect(3, 3, 514, 106);
+    // Authentic EU blue CZ stripe on left
+    ctx.fillStyle = '#003399'; ctx.fillRect(6, 6, 48, 100);
     ctx.fillStyle = '#ffcc00';
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      ctx.beginPath(); ctx.arc(36 + Math.cos(a) * 14, 38 + Math.sin(a) * 14, 2.3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(30 + Math.cos(a) * 12, 34 + Math.sin(a) * 12, 2.0, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 28px Arial, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('CZ', 36, 104);
-    ctx.fillStyle = '#0c0f14'; ctx.font = 'bold 82px "Arial Narrow", Arial, sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('5SB 657', 288, 68);
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 24px Arial, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('CZ', 30, 94);
+    // Tall bold Czech DIN-style letters with proper wide spacing: "5SB" [STK stickers] "657"
+    ctx.fillStyle = '#0a0d12';
+    ctx.font = 'bold 88px "Arial Narrow", "Roboto Condensed", Arial, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    // Draw characters individually with authentic Czech horizontal tracking
+    const leftChars = ['5', 'S', 'B'];
+    const leftXs = [94, 152, 212];
+    leftChars.forEach((ch, i) => ctx.fillText(ch, leftXs[i], 61));
+    // Authentic Czech red (STK) & green (EMI) circular stickers in the middle gap
+    ctx.fillStyle = '#d62828';
+    ctx.beginPath(); ctx.arc(266, 36, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2a9d5c';
+    ctx.beginPath(); ctx.arc(266, 76, 13, 0, Math.PI * 2); ctx.fill();
+    const rightChars = ['6', '5', '7'];
+    const rightXs = [324, 384, 444];
+    ctx.fillStyle = '#0a0d12';
+    rightChars.forEach((ch, i) => ctx.fillText(ch, rightXs[i], 61));
     return new THREE.CanvasTexture(c);
   };
 
@@ -295,13 +311,14 @@
   const matteVinylMat = new THREE.MeshStandardMaterial({
     color: 0x080a0e, roughness: 0.96, metalness: 0.02
   });
+  // Deep factory limo tint on front/side cab windows (matches user's real photo, zero 3-seat ghosting!)
   const cabTintedGlassMat = new THREE.MeshStandardMaterial({
-    color: 0x04070e, roughness: 0.06, metalness: 0.88,
-    transparent: true, opacity: 0.82, side: THREE.DoubleSide
+    color: 0x03050a, roughness: 0.05, metalness: 0.92,
+    transparent: true, opacity: 0.96, side: THREE.DoubleSide
   });
   const rearWindowMat = new THREE.MeshStandardMaterial({
-    color: 0x04070d, roughness: 0.07, metalness: 0.88,
-    transparent: true, opacity: 0.92, side: THREE.DoubleSide
+    color: 0x030509, roughness: 0.05, metalness: 0.92,
+    transparent: false, side: THREE.DoubleSide
   });
   const spoilerMat = new THREE.MeshStandardMaterial({ color: 0x06080b, roughness: 0.80, metalness: 0.05 });
   const steelRimBlackMat = new THREE.MeshStandardMaterial({ color: 0x0e1117, roughness: 0.58, metalness: 0.30 });
@@ -375,7 +392,8 @@
     wheel.rotation.x = 0.42;
     cab.add(wheel);
 
-    [0.44, -0.44].forEach(sx => {
+    // EXACTLY 2 Front Captain Seats with clean open center walk-through aisle (NO 3rd middle seat!)
+    [0.50, -0.50].forEach(sx => {
       const seat = new THREE.Group();
       seat.position.set(sx, 0.72, 1.38);
       addBox(seat, 0.44, 0.10, 0.44, seatFabric, 0, 0.24, 0.04);
@@ -460,14 +478,18 @@
   }
   buildEngineBay();
 
-  // === 4. MATTE BLACK SIDE VINYL DECAL (EXACT v5 PROFILE — BOTH SIDES!) ===
+  // === 4. FULL-HEIGHT MATTE BLACK SIDE VINYL DECAL (EXACT MEASURED v6.1 PROFILE — MATCHES REAL VAN!) ===
   function buildSideMatteDecal(sideSign) {
-    const profile = [[1.43, 0.975], [1.55, 0.964], [1.68, 0.956], [1.82, 0.947], [1.94, 0.937]];
-    const zFront = 0.84, zRear = -2.84;
+    // Full window-recess height Y=1.37..2.02 (0.65m tall, cleanly above lowered sliding rail at Y=1.27..1.35!)
+    const profile = [
+      [1.37, 0.980], [1.48, 0.971], [1.60, 0.962],
+      [1.72, 0.952], [1.85, 0.939], [1.95, 0.931], [2.02, 0.929]
+    ];
+    const zFront = 0.84, zRear = -2.90;
     const positions = [], indices = [];
     for (let i = 0; i < profile.length; i++) {
       const [y, xAbs] = profile[i];
-      const x = sideSign * (xAbs + 0.0055);
+      const x = sideSign * (xAbs + 0.006);
       positions.push(x, y, zFront, x, y, zRear);
     }
     for (let i = 0; i < profile.length - 1; i++) {
@@ -535,35 +557,93 @@
   });
   vanRoot.add(spoilerGroup);
 
-  // === 8. ACCURATE WHEEL ARCH FENDER FLARES (CALIBRATED 1:1 TO v5 ARCHES!) ===
-  // Front: thin custom circular lip hugging front arch (Z = +2.195)
-  // Rear: authentic Ducato squared-off flat-top trapezoidal arch hugging rear arch (Z = -1.752)
-  [-1, 1].forEach(side => {
-    // Thin custom circular front wheel arch lip
-    const frontArchGeo = new THREE.TorusGeometry(0.415, 0.017, 10, 32, Math.PI * 0.96);
-    const frontArch = new THREE.Mesh(frontArchGeo, matteTrimMat);
-    frontArch.rotation.y = Math.PI / 2;
-    frontArch.position.set(side * 1.000, 0.365, 2.195);
-    frontArch.scale.set(1.01, 1.03, 0.55);
-    vanRoot.add(frontArch);
+  // === 8. CURVE-CONFORMED OEM MOLDED WHEEL ARCH FLARES (BENT ALONG EXACT FENDER CURVATURE bodyX(z)!) ===
+  function buildMoldedArchFlare(side, innerPtsZY, outerPtsZY, crownZ, crownX, curveDrop, outOffset, depthX) {
+    const shape = new THREE.Shape();
+    shape.moveTo(outerPtsZY[0][0], outerPtsZY[0][1]);
+    for (let i = 1; i < outerPtsZY.length; i++) shape.lineTo(outerPtsZY[i][0], outerPtsZY[i][1]);
+    for (let i = innerPtsZY.length - 1; i >= 0; i--) shape.lineTo(innerPtsZY[i][0], innerPtsZY[i][1]);
+    shape.closePath();
 
-    // Authentic Ducato squared-off flat-top rear wheel arch flare (smooth CatmullRom Tube flattened flush on body!)
-    const rearCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0.35, -2.185),
-      new THREE.Vector3(0, 0.58, -2.170),
-      new THREE.Vector3(0, 0.745, -2.095),
-      new THREE.Vector3(0, 0.790, -1.965),
-      new THREE.Vector3(0, 0.795, -1.752),
-      new THREE.Vector3(0, 0.790, -1.540),
-      new THREE.Vector3(0, 0.740, -1.415),
-      new THREE.Vector3(0, 0.56, -1.345),
-      new THREE.Vector3(0, 0.35, -1.325)
-    ]);
-    const rearTubeGeo = new THREE.TubeGeometry(rearCurve, 34, 0.038, 10, false);
-    const rearArch = new THREE.Mesh(rearTubeGeo, matteTrimMat);
-    rearArch.position.set(side * 1.004, 0, 0);
-    rearArch.scale.set(0.48, 1.0, 1.0); // slim outward profile, full clean flat-top Ducato width!
-    vanRoot.add(rearArch);
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: depthX,
+      bevelEnabled: true,
+      bevelThickness: 0.007,
+      bevelSize: 0.005,
+      bevelSegments: 3
+    });
+    geo.rotateY(-Math.PI / 2);
+
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i); // in [-depthX..0], where 0 is outer molded face and -depthX is inner body embed
+      const py = pos.getY(i);
+      const pz = pos.getZ(i);
+      // Conform X smoothly to the exact measured parabolic fender curvature so ends NEVER stick out!
+      const dz = pz - crownZ;
+      const localOuterX = crownX - curveDrop * dz * dz + outOffset;
+      const worldX = side > 0 ? (localOuterX + px) : (-localOuterX - px);
+      pos.setXYZ(i, worldX, py, pz);
+    }
+    if (side < 0) {
+      const idx = geo.index;
+      if (idx) {
+        for (let i = 0; i < idx.count; i += 3) {
+          const b = idx.getX(i + 1), c = idx.getX(i + 2);
+          idx.setX(i + 1, c); idx.setX(i + 2, b);
+        }
+      } else {
+        for (let i = 0; i < pos.count; i += 3) {
+          const x1 = pos.getX(i+1), y1 = pos.getY(i+1), z1 = pos.getZ(i+1);
+          pos.setXYZ(i+1, pos.getX(i+2), pos.getY(i+2), pos.getZ(i+2));
+          pos.setXYZ(i+2, x1, y1, z1);
+        }
+      }
+    }
+    geo.computeVertexNormals();
+    vanRoot.add(new THREE.Mesh(geo, matteTrimMat));
+  }
+
+  // Exact Front Wheel Hub: Z = 2.196, Y = 0.347 -> ultra-clean thin concentric custom round arch trim!
+  const fInner = [], fOuter = [];
+  for (let i = 0; i <= 28; i++) {
+    const a = 0.02 + (i / 28) * 2.58; // cleanly from rocker sill over top into black front bumper
+    const cz = 2.196, cy = 0.347;
+    fInner.push([cz - Math.cos(a) * 0.412, cy + Math.sin(a) * 0.414]);
+    fOuter.push([cz - Math.cos(a) * 0.446, cy + Math.sin(a) * 0.448]);
+  }
+
+  // Exact Rear Wheel Hub: Z = -1.752, Y = 0.347 -> 100% SYMMETRIC THICK OEM Fiat Ducato Maxi flat-top arch flare!
+  const rInner = [
+    [-2.142, 0.34],
+    [-2.132, 0.54],
+    [-2.080, 0.680],
+    [-1.992, 0.744],
+    [-1.882, 0.762],
+    [-1.752, 0.766],
+    [-1.622, 0.762],
+    [-1.512, 0.744],
+    [-1.424, 0.680],
+    [-1.372, 0.54],
+    [-1.362, 0.34]
+  ];
+  const rOuter = [
+    [-2.222, 0.34],
+    [-2.212, 0.575],
+    [-2.148, 0.742],
+    [-2.032, 0.824],
+    [-1.892, 0.846],
+    [-1.752, 0.850],
+    [-1.612, 0.846],
+    [-1.472, 0.824],
+    [-1.356, 0.742],
+    [-1.292, 0.575],
+    [-1.282, 0.34]
+  ];
+
+  [-1, 1].forEach(side => {
+    buildMoldedArchFlare(side, fInner, fOuter, 2.16, 1.038, 0.14, 0.008, 0.055);  // thin concentric circular front arch conformed to fender!
+    buildMoldedArchFlare(side, rInner, rOuter, -1.752, 1.022, 0.09, 0.014, 0.058); // thick symmetric OEM Ducato Maxi rear arch conformed to body!
   });
 
   // === 9. BLACK MIRRORS: SMOKED HOUSING + 3 CRISP HORIZONTAL LED STRIPS ===
@@ -642,20 +722,30 @@
     ]);
     vanRoot.add(new THREE.Mesh(new THREE.TubeGeometry(drlCurve, 14, 0.0085, 8, false), drlLedMat));
 
-    // Lower bumper round fog projector lamp
+    // Lower bumper round fog projector lamp (positioned proudly in the bumper pocket — NOT buried behind plastic!)
     const fogGroup = new THREE.Group();
-    fogGroup.position.set(side * 0.748, 0.432, 2.885);
+    fogGroup.position.set(side * 0.752, 0.436, 2.948);
     fogGroup.rotation.y = side * 0.34;
-    fogGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.008, 8, 20), chromeMat));
-    const fogOptic = new THREE.Mesh(new THREE.SphereGeometry(0.038, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), fogLensMat);
+    // Glossy dark recessed fog pocket housing
+    const fogPocket = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.062, 0.032, 22), smokedLensMat);
+    fogPocket.rotation.x = Math.PI / 2;
+    fogPocket.position.z = -0.008;
+    fogGroup.add(fogPocket);
+    // Crisp chrome fog lamp bezel ring
+    const fogRing = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.008, 10, 24), chromeMat);
+    fogRing.position.z = 0.010;
+    fogGroup.add(fogRing);
+    // Gleaming convex glass fog lens
+    const fogOptic = new THREE.Mesh(new THREE.SphereGeometry(0.042, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), fogLensMat);
     fogOptic.rotation.x = Math.PI / 2;
+    fogOptic.position.z = 0.002;
     fogGroup.add(fogOptic);
     markTap(fogOptic, 'light', 'fog');
     vanRoot.add(fogGroup);
 
     const fFlare = new THREE.Sprite(fogFlareMat);
-    fFlare.position.set(side * 0.772, 0.432, 2.945);
-    fFlare.scale.set(0.50, 0.38, 1);
+    fFlare.position.set(side * 0.778, 0.436, 3.005);
+    fFlare.scale.set(0.52, 0.40, 1);
     vanRoot.add(fFlare);
 
     // Subtle deep-ruby glow halos + inner amber hazard chamber inside REAL curved OEM taillights!
@@ -683,28 +773,90 @@
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
   markTap(addBox(vanRoot, 1.85, 0.34, 0.36, hitMat, 0, 0.44, 2.95), 'light', 'fog');
 
-  // === 12. DRIVER-SIDE (+X) AMG TWIN SQUARE SIDE EXHAUST (TUCKED FLUSH, ANGLED BACKWARD TO REAR WHEEL!) ===
-  const amgExhaustGroup = new THREE.Group();
-  // Tucked cleanly deeper under the rocker sill (X = 0.875 — does NOT stick out!) & angled BACKWARD toward rear wheel!
-  amgExhaustGroup.position.set(0.875, 0.225, -1.08);
-  amgExhaustGroup.rotation.y = -0.68; // sweeps local +X tips cleanly BACKWARD (-Z) toward rear-left wheel!
-  [-0.078, 0.078].forEach(dz => {
-    const tipOuter = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.068, 0.124), chromeMat);
-    tipOuter.position.set(0.06, 0, dz);
-    amgExhaustGroup.add(tipOuter);
-    const tipBore = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.050, 0.102), exhaustBoreMat);
-    tipBore.position.set(0.152, 0, dz);
-    amgExhaustGroup.add(tipBore);
-    const feed = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.28, 10), matteTrimMat);
-    feed.rotation.z = Math.PI / 2;
-    feed.position.set(-0.12, 0.015, dz);
-    amgExhaustGroup.add(feed);
+  // === 12. REALISTIC HOLLOW CHAMFERED AMG TWIN SQUARE SIDE EXHAUST (HIGHER UNDER SILL, ANGLED BACKWARD TO REAR WHEEL!) ===
+  const amgStainlessMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0, roughness: 0.14, metalness: 0.94
   });
+  const amgPipeDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x1b2028, roughness: 0.55, metalness: 0.72
+  });
+
+  function makeRoundedRectShape(w, h, r) {
+    const s = new THREE.Shape();
+    const hw = w / 2, hh = h / 2;
+    s.moveTo(-hw + r, -hh);
+    s.lineTo(hw - r, -hh);
+    s.quadraticCurveTo(hw, -hh, hw, -hh + r);
+    s.lineTo(hw, hh - r);
+    s.quadraticCurveTo(hw, hh, hw - r, hh);
+    s.lineTo(-hw + r, hh);
+    s.quadraticCurveTo(-hw, hh, -hw, hh - r);
+    s.lineTo(-hw, -hh + r);
+    s.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
+    return s;
+  }
+
+  // Hollow rolled-edge AMG tip profile (thin gleaming stainless wall around dark interior bore!)
+  const tipProfile = makeRoundedRectShape(0.118, 0.068, 0.016);
+  const tipHole = makeRoundedRectShape(0.100, 0.052, 0.012);
+  tipProfile.holes.push(tipHole);
+  const amgTipGeo = new THREE.ExtrudeGeometry(tipProfile, {
+    depth: 0.16,
+    bevelEnabled: true,
+    bevelThickness: 0.006,
+    bevelSize: 0.004,
+    bevelSegments: 3
+  });
+  // Rotate so extrude depth runs along local +X (outward-backward!) and apply AMG slant cut to the mouth!
+  amgTipGeo.rotateY(Math.PI / 2);
+  {
+    const tp = amgTipGeo.attributes.position;
+    for (let i = 0; i < tp.count; i++) {
+      const x = tp.getX(i), y = tp.getY(i), z = tp.getZ(i);
+      if (x > 0.08) {
+        // Subtle AMG sport slant-cut (top lip slightly longer than bottom, outer lip gently swept)
+        tp.setX(i, x + y * 0.24 - z * 0.14);
+      }
+    }
+    amgTipGeo.computeVertexNormals();
+  }
+
+  const amgExhaustGroup = new THREE.Group();
+  // Raised higher cleanly right under the rocker sill (Y = 0.278!) & angled BACKWARD (+0.62 rad) toward rear wheel!
+  amgExhaustGroup.position.set(0.845, 0.278, -1.04);
+  amgExhaustGroup.rotation.y = 0.62;
+
+  [
+    { dz: -0.068, xStagger: 0.018 },
+    { dz:  0.068, xStagger: 0.000 }
+  ].forEach(({ dz, xStagger }) => {
+    const tipMesh = new THREE.Mesh(amgTipGeo, amgStainlessMat);
+    tipMesh.position.set(xStagger, 0, dz);
+    amgExhaustGroup.add(tipMesh);
+
+    // Deep recessed dark inner exhaust throat inside hollow chrome tip
+    const bore = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.046, 0.092), exhaustBoreMat);
+    bore.position.set(xStagger + 0.055, 0, dz);
+    amgExhaustGroup.add(bore);
+
+    // Curved dark metallic Y-pipe branch feeding cleanly under chassis
+    const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.24, 12), amgPipeDarkMat);
+    branch.rotation.z = Math.PI / 2;
+    branch.rotation.y = dz > 0 ? 0.22 : -0.22;
+    branch.position.set(-0.10, 0.012, dz * 0.65);
+    amgExhaustGroup.add(branch);
+  });
+  // Collector box tucked deep beneath sill
+  const collector = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.20, 12), amgPipeDarkMat);
+  collector.rotation.z = Math.PI / 2;
+  collector.position.set(-0.26, 0.022, 0);
+  amgExhaustGroup.add(collector);
   vanRoot.add(amgExhaustGroup);
 
+  // Exact world-space mouths of the raised, rearward-angled hollow AMG tips!
   const exhaustTips = [
-    new THREE.Vector3(0.98, 0.225, -1.16),
-    new THREE.Vector3(0.98, 0.225, -1.04)
+    new THREE.Vector3(0.955, 0.278, -1.20),
+    new THREE.Vector3(1.015, 0.278, -1.10)
   ];
 
   let hoodPivot = null;
@@ -741,7 +893,7 @@
       else obj.material = clayBodyMat;
     });
 
-    // Mount factory-smooth Hood Pivot at rear cowl hinge + clean inner hood liner
+    // Mount factory-smooth Hood Pivot at rear cowl hinge (zero protruding liner over headlights!)
     if (hoodMesh) {
       const hb = new THREE.Box3().setFromObject(hoodMesh);
       hoodPivot = new THREE.Group();
@@ -749,10 +901,6 @@
       vanRoot.add(hoodPivot);
       hoodPivot.updateMatrixWorld(true);
       hoodPivot.attach(hoodMesh);
-      const hoodLiner = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.018, 0.44), matteTrimMat);
-      hoodLiner.position.set(0, -0.14, 0.25);
-      hoodLiner.rotation.x = 0.56;
-      hoodPivot.add(hoodLiner);
     }
 
     function createDoorPivot(doorNode, trimNode, hingeSide) {
@@ -775,26 +923,32 @@
     rearLeftPivot  = createDoorPivot(rLeft,  rLeftTrim,   1); // +X LEFT door + plate light bar!
     rearRightPivot = createDoorPivot(rRight, rRightTrim, -1); // -X RIGHT door + handle!
 
-    // Attach Flush Tinted Rear Windows to BOTH rear barn doors (identical jet-black glass + rubber frame!)
+    // Attach Wide Factory-Style Flush Black Rear Windows spanning nearly the full upper width of BOTH rear doors!
     function attachRearWindow(pivot, xCenter) {
       if (!pivot) return;
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.58, 0.016), matteTrimMat);
-      frame.position.set(xCenter, 1.69, -3.092);
-      vanRoot.add(frame); vanRoot.updateMatrixWorld(true);
-      pivot.attach(frame);
-      const pane = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.52, 0.020), rearWindowMat);
-      pane.position.set(xCenter, 1.69, -3.095);
-      vanRoot.add(pane); vanRoot.updateMatrixWorld(true);
-      pivot.attach(pane);
+      // Full OEM Fiat Ducato bonded black glass window with dark ceramic frit border (cleanly proud on BOTH doors!)
+      const glassOuter = new THREE.Mesh(new THREE.BoxGeometry(0.77, 0.70, 0.056), matteTrimMat);
+      glassOuter.position.set(xCenter, 1.71, -3.078);
+      vanRoot.add(glassOuter); vanRoot.updateMatrixWorld(true);
+      pivot.attach(glassOuter);
+      const glassPane = new THREE.Mesh(new THREE.BoxGeometry(0.73, 0.66, 0.062), rearWindowMat);
+      glassPane.position.set(xCenter, 1.71, -3.078);
+      vanRoot.add(glassPane); vanRoot.updateMatrixWorld(true);
+      pivot.attach(glassPane);
     }
-    attachRearWindow(rearLeftPivot,  0.425);
-    attachRearWindow(rearRightPivot, -0.425);
+    attachRearWindow(rearLeftPivot,  0.424);
+    attachRearWindow(rearRightPivot, -0.424);
 
-    // Attach Czech Rear License Plate "CZ 5SB 657" DIRECTLY onto LEFT (+X) rear door!
+    // Smooth white cap over the stamped old handle recess on LEFT rear door (+X) + Czech Plate "CZ 5SB 657"
     if (rearLeftPivot) {
-      const plateMat = new THREE.MeshStandardMaterial({ map: makeCzechPlateTex(), roughness: 0.32, metalness: 0.12 });
-      const plateMesh = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.125, 0.014), plateMat);
-      plateMesh.position.set(0.424, 0.855, -3.094);
+      const recessCap = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.20, 0.040), clayBodyMat);
+      recessCap.position.set(0.19, 1.18, -3.082);
+      vanRoot.add(recessCap); vanRoot.updateMatrixWorld(true);
+      rearLeftPivot.attach(recessCap);
+
+      const plateMat = new THREE.MeshStandardMaterial({ map: makeCzechPlateTex(), roughness: 0.30, metalness: 0.12 });
+      const plateMesh = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.124, 0.014), plateMat);
+      plateMesh.position.set(0.424, 0.855, -3.095);
       plateMesh.rotation.y = Math.PI;
       vanRoot.add(plateMesh);
       vanRoot.updateMatrixWorld(true);
@@ -805,45 +959,46 @@
     wake(30);
   });
 
-  // === 14. WINTER STEAM (IDLE) + THICK BLACK DIESEL SOOT (REV/CRANK/OVERDRIVE) ===
+  // === 14. GENTLE 800 RPM WINTER STEAM (IDLE) + THICK BLACK DIESEL SOOT (REV/OVERDRIVE) ===
   const winterSteamTex = makeRadialTex([
-    [0.0, 'rgba(240,246,255,0.76)'], [0.35, 'rgba(216,226,242,0.46)'],
-    [0.72, 'rgba(186,198,218,0.16)'], [1.0, 'rgba(170,185,205,0.0)']
+    [0.0, 'rgba(235,242,252,0.52)'], [0.40, 'rgba(210,222,238,0.26)'],
+    [0.75, 'rgba(185,198,216,0.08)'], [1.0, 'rgba(170,185,205,0.0)']
   ], 128);
   const blackSootTex = makeRadialTex([
     [0.0, 'rgba(6,7,10,0.94)'], [0.38, 'rgba(14,16,22,0.74)'],
     [0.72, 'rgba(24,27,34,0.34)'], [1.0, 'rgba(20,22,28,0.0)']
   ], 128);
   const smokeParticles = [];
+  let steamPipeToggle = 0;
 
   function spawnSmoke(mode) {
     const isSoot = mode === 'soot';
-    const count = isSoot ? 3 : 3;
+    const count = isSoot ? 3 : 1; // Idle 800 RPM: gentle single small wisp strictly from the pipe mouth!
     for (let k = 0; k < count; k++) {
-      const tip = exhaustTips[k % 2];
+      const tip = exhaustTips[(isSoot ? k : (steamPipeToggle++)) % 2];
       const mat = new THREE.SpriteMaterial({
         map: isSoot ? blackSootTex : winterSteamTex,
         transparent: true,
-        opacity: isSoot ? 0.88 : 0.64,
+        opacity: isSoot ? 0.88 : 0.38,
         depthWrite: false
       });
       const sp = new THREE.Sprite(mat);
       sp.position.set(
-        tip.x + (Math.random() - 0.5) * 0.03,
-        tip.y + (Math.random() - 0.5) * 0.02,
-        tip.z + (Math.random() - 0.5) * 0.03
+        tip.x + (Math.random() - 0.5) * 0.015,
+        tip.y + (Math.random() - 0.5) * 0.012,
+        tip.z + (Math.random() - 0.5) * 0.015
       );
-      const s0 = isSoot ? (0.30 + Math.random() * 0.16) : (0.22 + Math.random() * 0.11);
+      const s0 = isSoot ? (0.28 + Math.random() * 0.14) : (0.085 + Math.random() * 0.04);
       sp.scale.set(s0, s0, 1);
-      // Stream BACKWARD (-Z) toward the rear wheel & gently outward (+X) & up (+Y)
+      // Gentle slow 800 RPM drift strictly out of the angled tips vs fast thick black rev burst!
       sp.userData = {
-        vx: (isSoot ? 0.022 : 0.014) + Math.random() * 0.008,
-        vy: (isSoot ? 0.008 : 0.014) + Math.random() * 0.006,
-        vz: (isSoot ? -0.046 : -0.032) - Math.random() * 0.014,
-        grow: isSoot ? 1.036 : 1.030,
+        vx: (isSoot ? 0.022 : 0.0052) + Math.random() * (isSoot ? 0.007 : 0.002),
+        vy: (isSoot ? 0.008 : 0.0068) + Math.random() * (isSoot ? 0.005 : 0.002),
+        vz: (isSoot ? -0.042 : -0.0082) - Math.random() * (isSoot ? 0.012 : 0.003),
+        grow: isSoot ? 1.035 : 1.018,
         life: 1.0,
-        decay: isSoot ? 0.015 : 0.017,
-        baseOpacity: isSoot ? 0.88 : 0.62
+        decay: isSoot ? 0.015 : 0.022,
+        baseOpacity: isSoot ? 0.88 : 0.36
       };
       scene.add(sp);
       smokeParticles.push(sp);
@@ -875,7 +1030,7 @@
       state.lights.head = true;
       state.lights.fog = true;
       state.lights.hazard = true;
-      for (let i = 0; i < 8; i++) spawnSmoke('steam');
+      for (let i = 0; i < 3; i++) spawnSmoke('steam');
     } else if (p === 'hood_open') {
       state.yaw = state.targetYaw = 0.56;
       state.pitch = state.targetPitch = 0.28;
@@ -1114,7 +1269,7 @@
       } else {
         vanRoot.rotation.z = lerp(vanRoot.rotation.z, Math.sin(t * 14) * 0.0010, 0.14);
         vanRoot.position.y = lerp(vanRoot.position.y, airDropY + Math.sin(t * 18) * 0.0008, 0.18);
-        if (!state.overdriveMode && now - lastSmoke > 95) { spawnSmoke('steam'); lastSmoke = now; }
+        if (!state.overdriveMode && now - lastSmoke > 240) { spawnSmoke('steam'); lastSmoke = now; }
       }
     } else {
       vanRoot.rotation.z = lerp(vanRoot.rotation.z, 0, 0.15);

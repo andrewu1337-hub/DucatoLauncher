@@ -12,8 +12,8 @@ android {
         applicationId = "com.ducato.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "6.1.0"
+        versionCode = 18
+        versionName = "6.2.0"
     }
 
     lint {
