@@ -201,43 +201,43 @@
   const vanRoot = new THREE.Group();
   scene.add(vanRoot);
 
-  // Materials for the 12 ultra-fast merged meshes of ducato_opt.glb
-  const vtxBodyMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff, vertexColors: true, roughness: 0.36, metalness: 0.09,
-    transparent: true, opacity: 1.0, side: THREE.DoubleSide
+  // Pure Textureless Matte Clay Materials (Tesla / Rivian Minimalist Sculpted Style)
+  const clayBodyMat = new THREE.MeshStandardMaterial({
+    color: 0xe4e8ee, roughness: 0.62, metalness: 0.04,
+    side: THREE.DoubleSide
   });
   const glassDarkMat = new THREE.MeshStandardMaterial({
-    color: 0x090e17, roughness: 0.06, metalness: 0.90,
-    transparent: true, opacity: 0.92, side: THREE.DoubleSide
+    color: 0x0a0f17, roughness: 0.12, metalness: 0.86,
+    transparent: true, opacity: 0.94, side: THREE.DoubleSide
   });
-  const matteBlackMat = new THREE.MeshStandardMaterial({
-    color: 0x15181f, roughness: 0.84, metalness: 0.06,
-    transparent: true, opacity: 1.0, side: THREE.DoubleSide
+  const matteTrimMat = new THREE.MeshStandardMaterial({
+    color: 0x20252e, roughness: 0.86, metalness: 0.04,
+    side: THREE.DoubleSide
   });
   const steelRimBlackMat = new THREE.MeshStandardMaterial({
-    color: 0x161a21, roughness: 0.52, metalness: 0.42
+    color: 0x1b2029, roughness: 0.68, metalness: 0.24
   });
   const silverCapMat = new THREE.MeshStandardMaterial({
-    color: 0xdbe2ec, roughness: 0.22, metalness: 0.80
+    color: 0xbcc5d2, roughness: 0.36, metalness: 0.55
   });
   const chromeMat = new THREE.MeshStandardMaterial({
-    color: 0xe2e8f0, roughness: 0.16, metalness: 0.94, transparent: true, opacity: 1.0
+    color: 0xcbd5e1, roughness: 0.28, metalness: 0.72
   });
   const headMat = new THREE.MeshStandardMaterial({
-    color: 0xeef2f7, emissive: 0xf8fafc, emissiveIntensity: 0.12, roughness: 0.10, metalness: 0.55,
+    color: 0xdbe2ec, emissive: 0xf8fafc, emissiveIntensity: 0.14, roughness: 0.18, metalness: 0.35,
     transparent: true, opacity: 0.92, side: THREE.DoubleSide
   });
   const fogMat = new THREE.MeshStandardMaterial({
-    color: 0xfef3c7, emissive: 0xfef08a, emissiveIntensity: 0.10, roughness: 0.12, metalness: 0.4
+    color: 0xe2e8f0, emissive: 0xfef08a, emissiveIntensity: 0.08, roughness: 0.22, metalness: 0.28
   });
   const brakeMat = new THREE.MeshStandardMaterial({
-    color: 0xb91c1c, emissive: 0xef4444, emissiveIntensity: 0.18, roughness: 0.12, metalness: 0.3
+    color: 0x7f1d1d, emissive: 0xef4444, emissiveIntensity: 0.16, roughness: 0.24, metalness: 0.20
   });
   const hazardMat = new THREE.MeshStandardMaterial({
-    color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 0.24, roughness: 0.12, metalness: 0.3
+    color: 0xc2410c, emissive: 0xf97316, emissiveIntensity: 0.20, roughness: 0.24, metalness: 0.20
   });
   const sideMarkerMat = new THREE.MeshStandardMaterial({
-    color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.55, transparent: true, opacity: 1.0
+    color: 0xea580c, emissive: 0xea580c, emissiveIntensity: 0.45
   });
 
   const beamMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide });
@@ -257,8 +257,8 @@
     return m;
   };
 
-  // Custom Ducato Accents (Round Chrome Emblem Ring, Roof Antenna, Orange Side Markers, Light Cones)
-  const embDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.03, 20), matteBlackMat);
+  // Custom Ducato Accents (Round Emblem Ring, Roof Antenna, Orange Side Markers, Light Cones)
+  const embDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.03, 20), matteTrimMat);
   embDisc.rotation.x = Math.PI / 2;
   embDisc.position.set(0, 0.90, 2.94);
   vanRoot.add(embDisc);
@@ -266,7 +266,7 @@
   embRing.position.set(0, 0.90, 2.96);
   vanRoot.add(embRing);
 
-  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.012, 0.44, 6), matteBlackMat);
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.012, 0.44, 6), matteTrimMat);
   antenna.position.set(0, 2.52, 1.56);
   antenna.rotation.x = -0.32;
   vanRoot.add(antenna);
@@ -293,7 +293,7 @@
   let rearLeftPivot = null;
   let rearRightPivot = null;
 
-  // Load 1.65 MB Ultra-Fast Optimized GLB (only 12 draw calls!)
+  // Load Crisp Untextured Matte Clay GLB (only 12 draw calls, zero textures!)
   const loader = new THREE.GLTFLoader();
   loader.load('ducato_opt.glb', (gltf) => {
     const root = gltf.scene;
@@ -307,15 +307,15 @@
       if (n === 'glass') obj.material = glassDarkMat;
       else if (n === 'rims_black') obj.material = steelRimBlackMat;
       else if (n === 'hubcaps_silver') obj.material = silverCapMat;
-      else if (n === 'matte_black') obj.material = matteBlackMat;
+      else if (n === 'trim_dark' || n === 'matte_black') obj.material = matteTrimMat;
       else if (n === 'headlights') { obj.material = headMat; markTap(obj, 'light', 'head'); }
       else if (n === 'foglights') { obj.material = fogMat; markTap(obj, 'light', 'fog'); }
       else if (n === 'hazards') { obj.material = hazardMat; markTap(obj, 'light', 'hazard'); }
       else if (n === 'brakelights') { obj.material = brakeMat; markTap(obj, 'light', 'brake'); }
-      else if (n === 'mirrors') { obj.material = matteBlackMat; markTap(obj, 'light', 'hazard'); }
-      else if (n === 'rear_door_right') { obj.material = vtxBodyMat; markTap(obj, 'door', 'rear'); rRight = obj; }
-      else if (n === 'rear_door_left') { obj.material = vtxBodyMat; markTap(obj, 'door', 'rear'); rLeft = obj; }
-      else obj.material = vtxBodyMat;
+      else if (n === 'mirrors') { obj.material = matteTrimMat; markTap(obj, 'light', 'hazard'); }
+      else if (n === 'rear_door_right') { obj.material = clayBodyMat; markTap(obj, 'door', 'rear'); rRight = obj; }
+      else if (n === 'rear_door_left') { obj.material = clayBodyMat; markTap(obj, 'door', 'rear'); rLeft = obj; }
+      else obj.material = clayBodyMat;
     });
 
     function createDoorPivot(doorNode, hingeSide) {

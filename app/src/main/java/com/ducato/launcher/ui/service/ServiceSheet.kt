@@ -63,7 +63,7 @@ private val F10Muted = Color(0xFF8C96A5)
 private val F10Divider = Color(0x16FFFFFF)
 
 private enum class XRayViewMode(val label: String) {
-    BODY("Кузов F10"),
+    BODY("Кузов"),
     ENGINE("Мотор 2.3 MultiJet")
 }
 

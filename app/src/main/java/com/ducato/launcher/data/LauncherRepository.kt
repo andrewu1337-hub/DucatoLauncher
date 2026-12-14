@@ -29,13 +29,23 @@ class LauncherRepository(private val context: Context) {
         val fixedRepo = loaded.githubRepoForOta
             ?.takeIf { it.isNotBlank() && it != "username/ducato-launcher" }
             ?: "andrewu1337-hub/DucatoLauncher"
-        return loaded.copy(
-            vehicleViewMode = loaded.vehicleViewMode ?: VehicleViewMode.STUDIO_PHOTO,
+        val resolvedViewMode = if (!loaded.migratedToClay3d) {
+            VehicleViewMode.INTERACTIVE_3D
+        } else {
+            loaded.vehicleViewMode ?: VehicleViewMode.INTERACTIVE_3D
+        }
+        val fixed = loaded.copy(
+            vehicleViewMode = resolvedViewMode,
+            migratedToClay3d = true,
             activeObdPids = loaded.activeObdPids ?: LauncherSettings().activeObdPids,
             wallpaperStyle = loaded.wallpaperStyle ?: WallpaperStyle.SOLID_DARK,
             sortMode = loaded.sortMode ?: TileSortMode.MANUAL,
             githubRepoForOta = fixedRepo
         )
+        if (!loaded.migratedToClay3d) {
+            saveSettings(fixed)
+        }
+        return fixed
     }
 
     fun saveSettings(settings: LauncherSettings) {

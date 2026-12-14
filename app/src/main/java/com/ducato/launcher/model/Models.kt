@@ -25,8 +25,8 @@ enum class WallpaperStyle(val title: String) {
 }
 
 enum class VehicleViewMode(val title: String) {
-    STUDIO_PHOTO("Студийное фото (120 FPS)"),
-    INTERACTIVE_3D("Интерактивное 3D")
+    INTERACTIVE_3D("3D без текстур (360°)"),
+    STUDIO_PHOTO("Студийное фото")
 }
 
 data class MetroTile(
@@ -84,7 +84,8 @@ enum class ObdPid(
 }
 
 data class LauncherSettings(
-    val vehicleViewMode: VehicleViewMode = VehicleViewMode.STUDIO_PHOTO,
+    val vehicleViewMode: VehicleViewMode = VehicleViewMode.INTERACTIVE_3D,
+    val migratedToClay3d: Boolean = true,
     val currentOdometerKm: Int = 0,
     val obdEnabled: Boolean = true,
     val obdDeviceAddress: String? = null,
