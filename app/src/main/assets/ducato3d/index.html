@@ -557,94 +557,12 @@
   });
   vanRoot.add(spoilerGroup);
 
-  // === 8. CURVE-CONFORMED OEM MOLDED WHEEL ARCH FLARES (BENT ALONG EXACT FENDER CURVATURE bodyX(z)!) ===
-  function buildMoldedArchFlare(side, innerPtsZY, outerPtsZY, crownZ, crownX, curveDrop, outOffset, depthX) {
-    const shape = new THREE.Shape();
-    shape.moveTo(outerPtsZY[0][0], outerPtsZY[0][1]);
-    for (let i = 1; i < outerPtsZY.length; i++) shape.lineTo(outerPtsZY[i][0], outerPtsZY[i][1]);
-    for (let i = innerPtsZY.length - 1; i >= 0; i--) shape.lineTo(innerPtsZY[i][0], innerPtsZY[i][1]);
-    shape.closePath();
-
-    const geo = new THREE.ExtrudeGeometry(shape, {
-      depth: depthX,
-      bevelEnabled: true,
-      bevelThickness: 0.007,
-      bevelSize: 0.005,
-      bevelSegments: 3
-    });
-    geo.rotateY(-Math.PI / 2);
-
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const px = pos.getX(i); // in [-depthX..0], where 0 is outer molded face and -depthX is inner body embed
-      const py = pos.getY(i);
-      const pz = pos.getZ(i);
-      // Conform X smoothly to the exact measured parabolic fender curvature so ends NEVER stick out!
-      const dz = pz - crownZ;
-      const localOuterX = crownX - curveDrop * dz * dz + outOffset;
-      const worldX = side > 0 ? (localOuterX + px) : (-localOuterX - px);
-      pos.setXYZ(i, worldX, py, pz);
-    }
-    if (side < 0) {
-      const idx = geo.index;
-      if (idx) {
-        for (let i = 0; i < idx.count; i += 3) {
-          const b = idx.getX(i + 1), c = idx.getX(i + 2);
-          idx.setX(i + 1, c); idx.setX(i + 2, b);
-        }
-      } else {
-        for (let i = 0; i < pos.count; i += 3) {
-          const x1 = pos.getX(i+1), y1 = pos.getY(i+1), z1 = pos.getZ(i+1);
-          pos.setXYZ(i+1, pos.getX(i+2), pos.getY(i+2), pos.getZ(i+2));
-          pos.setXYZ(i+2, x1, y1, z1);
-        }
-      }
-    }
-    geo.computeVertexNormals();
-    vanRoot.add(new THREE.Mesh(geo, matteTrimMat));
+  // === 8. SMOOTH WHITE CAP OVER OLD LEFT SLIDING-HANDLE RECESS (FLUSH OVER Z=0.78..0.99 BEHIND DRIVER DOOR!) ===
+  {
+    const leftRecessCap = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.25, 0.22), clayBodyMat);
+    leftRecessCap.position.set(1.001, 1.09, 0.885);
+    vanRoot.add(leftRecessCap);
   }
-
-  // Exact Front Wheel Hub: Z = 2.196, Y = 0.347 -> ultra-clean thin concentric custom round arch trim!
-  const fInner = [], fOuter = [];
-  for (let i = 0; i <= 28; i++) {
-    const a = 0.02 + (i / 28) * 2.58; // cleanly from rocker sill over top into black front bumper
-    const cz = 2.196, cy = 0.347;
-    fInner.push([cz - Math.cos(a) * 0.412, cy + Math.sin(a) * 0.414]);
-    fOuter.push([cz - Math.cos(a) * 0.446, cy + Math.sin(a) * 0.448]);
-  }
-
-  // Exact Rear Wheel Hub: Z = -1.752, Y = 0.347 -> 100% SYMMETRIC THICK OEM Fiat Ducato Maxi flat-top arch flare!
-  const rInner = [
-    [-2.142, 0.34],
-    [-2.132, 0.54],
-    [-2.080, 0.680],
-    [-1.992, 0.744],
-    [-1.882, 0.762],
-    [-1.752, 0.766],
-    [-1.622, 0.762],
-    [-1.512, 0.744],
-    [-1.424, 0.680],
-    [-1.372, 0.54],
-    [-1.362, 0.34]
-  ];
-  const rOuter = [
-    [-2.222, 0.34],
-    [-2.212, 0.575],
-    [-2.148, 0.742],
-    [-2.032, 0.824],
-    [-1.892, 0.846],
-    [-1.752, 0.850],
-    [-1.612, 0.846],
-    [-1.472, 0.824],
-    [-1.356, 0.742],
-    [-1.292, 0.575],
-    [-1.282, 0.34]
-  ];
-
-  [-1, 1].forEach(side => {
-    buildMoldedArchFlare(side, fInner, fOuter, 2.16, 1.038, 0.14, 0.008, 0.055);  // thin concentric circular front arch conformed to fender!
-    buildMoldedArchFlare(side, rInner, rOuter, -1.752, 1.022, 0.09, 0.014, 0.058); // thick symmetric OEM Ducato Maxi rear arch conformed to body!
-  });
 
   // === 9. BLACK MIRRORS: SMOKED HOUSING + 3 CRISP HORIZONTAL LED STRIPS ===
   [-1, 1].forEach(side => {
@@ -872,6 +790,7 @@
 
     let rRight = null, rLeft = null, hoodMesh = null;
     let rRightTrim = null, rLeftTrim = null;
+    let bodyClayMesh = null, trimDarkMesh = null;
 
     root.traverse((obj) => {
       if (!obj.isMesh) return;
@@ -881,7 +800,7 @@
       else if (n === 'headlight_housing') { obj.material = headlightHousingMat; markTap(obj, 'light', 'head'); }
       else if (n === 'rims_black') obj.material = steelRimBlackMat;
       else if (n === 'hubcaps_silver') obj.material = silverCapMat;
-      else if (n === 'trim_dark') obj.material = matteTrimMat;
+      else if (n === 'trim_dark') { obj.material = matteTrimMat; trimDarkMesh = obj; }
       else if (n === 'hazards') { obj.material = turnSignalMat; markTap(obj, 'light', 'hazard'); }
       else if (n === 'brakelights') { obj.material = brakeMat; markTap(obj, 'light', 'brake'); }
       else if (n === 'mirrors') { obj.material = matteTrimMat; markTap(obj, 'light', 'hazard'); }
@@ -890,8 +809,145 @@
       else if (n === 'rear_door_left') { obj.material = clayBodyMat; markTap(obj, 'door', 'rear'); rLeft = obj; }
       else if (n === 'rear_door_right_trim') { obj.material = matteTrimMat; rRightTrim = obj; }
       else if (n === 'rear_door_left_trim') { obj.material = matteTrimMat; rLeftTrim = obj; }
-      else obj.material = clayBodyMat;
+      else { obj.material = clayBodyMat; if (n === 'body_clay') bodyClayMesh = obj; }
     });
+
+    // === 8B. ULTRA-SMOOTH 200-SEGMENT ANALYTICAL OEM WHEEL ARCH FLARES ===
+    // Built from C-infinity analytical superellipse/circle curves + exact monotonic measured fender X(deg)
+    // -> ZERO wavy "noodles" on top, ZERO sticking-out fins past bumpers, ZERO polygon facets!
+    {
+      function interpSmooth(tbl, deg) {
+        if (deg <= tbl[0][0]) return tbl[0][1];
+        if (deg >= tbl[tbl.length - 1][0]) return tbl[tbl.length - 1][1];
+        for (let i = 0; i < tbl.length - 1; i++) {
+          const [a0, v0] = tbl[i], [a1, v1] = tbl[i + 1];
+          if (deg >= a0 && deg <= a1) {
+            const u = (deg - a0) / (a1 - a0);
+            const su = u * u * (3 - 2 * u);
+            return v0 + (v1 - v0) * su;
+          }
+        }
+        return tbl[0][1];
+      }
+
+      // Smooth superellipse polar radius r(rad) for (|cos/a|^p + |sin/b|^p) = 1
+      function superEllipseR(rad, a, b, p) {
+        const c = Math.abs(Math.cos(rad)) / a;
+        const s = Math.abs(Math.sin(rad)) / b;
+        return Math.pow(Math.pow(c, p) + Math.pow(s, p), -1.0 / p);
+      }
+
+      function buildAnalyticalArch(side, cfg) {
+        const N = cfg.segments || 200;
+        const profile = cfg.profile; // [tWidth, dxOut, innerXShrink]
+        const M = profile.length;
+        const positions = [];
+        const indices = [];
+
+        for (let i = 0; i <= N; i++) {
+          const u = i / N;
+          const deg = cfg.degStart + (cfg.degEnd - cfg.degStart) * u;
+          const rad = deg * Math.PI / 180;
+          const ca = Math.cos(rad);
+          const sa = Math.sin(rad);
+
+          const rIn = cfg.rInFn(deg, rad);
+          const rOut = cfg.rOutFn(deg, rad);
+          const w = Math.max(0.015, rOut - rIn);
+          const baseX = interpSmooth(cfg.baseXTbl, deg);
+
+          // Smooth C1 taper to 0.0 protrusion at BOTH ends so flare melts 100% flush into bumper/sill (ZERO sticking-out fins!)
+          const tStart = Math.min(1.0, i / 12);
+          const tEnd = Math.min(1.0, (N - i) / 12);
+          const eT = Math.min(tStart, tEnd);
+          const endTaper = eT * eT * (3 - 2 * eT);
+
+          for (let j = 0; j < M; j++) {
+            const [tW, dx] = profile[j];
+            const rr = rIn + tW * w;
+            const z = cfg.zc + ca * rr;
+            const y = cfg.yc + sa * rr;
+            // Subtle body-tumblehome slope (upper outer edge curves slightly inward following real fender crown)
+            const slopeX = -0.005 * tW * Math.max(0, sa);
+            const effDx = dx >= 0 ? (dx * endTaper) : dx;
+            const xAbs = baseX + slopeX + effDx;
+            positions.push(side * xAbs, y, z);
+          }
+        }
+
+        for (let i = 0; i < N; i++) {
+          for (let j = 0; j < M - 1; j++) {
+            const a = i * M + j;
+            const b = (i + 1) * M + j;
+            const c = a + 1;
+            const d = b + 1;
+            if (side > 0) indices.push(a, b, d, a, d, c);
+            else indices.push(a, d, b, a, c, d);
+          }
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        vanRoot.add(new THREE.Mesh(geo, matteTrimMat));
+      }
+
+      // Exact monotonic measured outer body X(deg) from ducato_opt.glb (ZERO noise, ZERO waves!)
+      const frontBaseX = [
+        [0, 0.951], [10, 0.976], [20, 0.990], [30, 1.002], [40, 1.013], [50, 1.023],
+        [60, 1.030], [70, 1.035], [80, 1.038], [90, 1.040], [100, 1.041], [110, 1.040],
+        [120, 1.038], [130, 1.034], [140, 1.028], [150, 1.017], [160, 1.005], [170, 0.993], [180, 0.983]
+      ];
+      const rearBaseX = [
+        [0, 0.970], [10, 0.982], [20, 0.995], [30, 1.004], [40, 1.011], [50, 1.017],
+        [60, 1.020], [70, 1.021], [80, 1.022], [90, 1.022], [100, 1.022], [110, 1.021],
+        [120, 1.020], [130, 1.017], [140, 1.012], [150, 1.006], [160, 0.996], [170, 0.983], [180, 0.964]
+      ];
+      // Smooth spline of exact measured front wheel-well cutout (zero kinks!)
+      const frontCutout = [
+        [0, 0.432], [15, 0.436], [30, 0.456], [45, 0.494], [60, 0.514], [75, 0.498],
+        [90, 0.486], [105, 0.494], [120, 0.504], [135, 0.478], [150, 0.446], [165, 0.422], [180, 0.416]
+      ];
+
+      [-1, 1].forEach(side => {
+        // 1. FRONT: 240-segment C-infinity pure circular-ellipse custom lip (ZERO angular kinks at 60°/120°, mirror-smooth!)
+        buildAnalyticalArch(side, {
+          segments: 240,
+          zc: 2.196, yc: 0.347, degStart: 4, degEnd: 180,
+          baseXTbl: frontBaseX,
+          rInFn: (deg, rad) => superEllipseR(rad, 0.436, 0.488, 2.18),
+          rOutFn: (deg, rad) => superEllipseR(rad, 0.474, 0.526, 2.18),
+          profile: [
+            [-0.28, -0.024], // tucked cleanly inside wheel well (hides white arch lip!)
+            [-0.04,  0.004], // smooth inner wrap
+            [ 0.14,  0.011], // sleek rounded rubber crown
+            [ 0.55,  0.010], // clean thin outer face
+            [ 0.88,  0.005], // soft outer edge
+            [ 1.00, -0.004]  // pressed flush into fender & bumper (zero gap!)
+          ]
+        });
+
+        // 2. REAR: 200-segment infinitely-smooth OEM Fiat Ducato X290 Maxi thick flat-top superellipse arch!
+        // Inner superellipse hugs real cutout; outer superellipse (p=3.6) gives crisp flat horizontal top + bold OEM Maxi legs!
+        buildAnalyticalArch(side, {
+          segments: 200,
+          zc: -1.752, yc: 0.347, degStart: 0, degEnd: 178,
+          baseXTbl: rearBaseX,
+          rInFn: (deg, rad) => superEllipseR(rad, 0.386, 0.431, 2.75),
+          rOutFn: (deg, rad) => superEllipseR(rad, 0.548, 0.556, 3.60),
+          profile: [
+            [-0.16, -0.026], // clean inner wheel-well return
+            [ 0.00,  0.009], // crisp OEM arch opening edge
+            [ 0.16,  0.018], // bold proud Ducato Maxi lip
+            [ 0.50,  0.017], // broad smooth OEM flat molded face (zero waves!)
+            [ 0.82,  0.014], // subtle OEM outer bevel shoulder
+            [ 0.94,  0.006], // crisp outer molding transition
+            [ 1.00, -0.005]  // embedded seamlessly flush into white quarter panel!
+          ]
+        });
+      });
+    }
 
     // Mount factory-smooth Hood Pivot at rear cowl hinge (zero protruding liner over headlights!)
     if (hoodMesh) {
@@ -923,32 +979,93 @@
     rearLeftPivot  = createDoorPivot(rLeft,  rLeftTrim,   1); // +X LEFT door + plate light bar!
     rearRightPivot = createDoorPivot(rRight, rRightTrim, -1); // -X RIGHT door + handle!
 
-    // Attach Wide Factory-Style Flush Black Rear Windows spanning nearly the full upper width of BOTH rear doors!
-    function attachRearWindow(pivot, xCenter) {
+    // Attach 100% Symmetric Flush-Bonded OEM Fiat Ducato X290 Rear Door Windows on BOTH Left & Right Doors!
+    // Uses clean analytical curved surface strictly proud of -3.0923 (no raycast quirks -> guaranteed visible on BOTH doors!)
+    function attachRearWindow(pivot, sideSign) {
       if (!pivot) return;
-      // Full OEM Fiat Ducato bonded black glass window with dark ceramic frit border (cleanly proud on BOTH doors!)
-      const glassOuter = new THREE.Mesh(new THREE.BoxGeometry(0.77, 0.70, 0.056), matteTrimMat);
-      glassOuter.position.set(xCenter, 1.71, -3.078);
-      vanRoot.add(glassOuter); vanRoot.updateMatrixWorld(true);
-      pivot.attach(glassOuter);
-      const glassPane = new THREE.Mesh(new THREE.BoxGeometry(0.73, 0.66, 0.062), rearWindowMat);
-      glassPane.position.set(xCenter, 1.71, -3.078);
-      vanRoot.add(glassPane); vanRoot.updateMatrixWorld(true);
-      pivot.attach(glassPane);
-    }
-    attachRearWindow(rearLeftPivot,  0.424);
-    attachRearWindow(rearRightPivot, -0.424);
+      function buildDoorGlass(w, h, rCorner, zBase, mat, renderOrd) {
+        const cols = 22, rows = 18;
+        const hw = w * 0.5, hh = h * 0.5;
+        const xCenter = sideSign * 0.432;
+        const yCenter = 1.745;
+        const positions = [];
+        const indices = [];
 
-    // Smooth white cap over the stamped old handle recess on LEFT rear door (+X) + Czech Plate "CZ 5SB 657"
+        for (let r = 0; r <= rows; r++) {
+          const v = (r / rows) * 2 - 1;
+          for (let c = 0; c <= cols; c++) {
+            const u = (c / cols) * 2 - 1;
+            const sx = u * hw;
+            const sy = v * hh;
+            const ax = Math.abs(sx), ay = Math.abs(sy);
+            const ix = hw - rCorner, iy = hh - rCorner;
+            let ox = sx, oy = sy;
+            if (ax > ix && ay > iy) {
+              const dx = ax - ix, dy = ay - iy;
+              const d = Math.hypot(dx, dy);
+              if (d > rCorner) {
+                ox = Math.sign(sx) * (ix + (dx / d) * rCorner);
+                oy = Math.sign(sy) * (iy + (dy / d) * rCorner);
+              }
+            }
+            const topT = Math.max(0, (oy + hh) / h);
+            const isOuter = (sideSign > 0) ? (ox > 0) : (ox < 0);
+            if (isOuter) ox *= (1.0 - 0.065 * topT * topT);
+            const wx = xCenter + ox;
+            const wy = yCenter + oy;
+            // Smooth curve strictly outside the outermost -3.0923 rear door stamp on BOTH left and right doors!
+            const dyCurv = Math.max(0, wy - 1.50);
+            const wz = zBase + 0.008 * dyCurv * dyCurv;
+            positions.push(wx, wy, wz);
+          }
+        }
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const a = r * (cols + 1) + c;
+            const b = a + 1;
+            const d = a + (cols + 1);
+            const e = d + 1;
+            indices.push(a, d, b, b, d, e);
+          }
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.frustumCulled = false;
+        mesh.renderOrder = renderOrd;
+        vanRoot.add(mesh); vanRoot.updateMatrixWorld(true);
+        pivot.attach(mesh);
+      }
+
+      const rubberSealMat = new THREE.MeshStandardMaterial({ color: 0x0a0d12, roughness: 0.85, metalness: 0.04, side: THREE.DoubleSide });
+      const rearGlassMat = new THREE.MeshStandardMaterial({
+        color: 0x03050a, roughness: 0.04, metalness: 0.94, side: THREE.DoubleSide,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+      });
+      // Exterior flush-bonded OEM Ducato X290 glass + rubber seal (strictly outside -3.0923 exterior stamp!)
+      buildDoorGlass(0.75, 0.65, 0.092, -3.0955, rubberSealMat, 1);
+      buildDoorGlass(0.71, 0.61, 0.082, -3.0985, rearGlassMat, 2);
+      // Matching interior glazed window pane + rubber trim (visible on the inside face when barn doors swing open!)
+      buildDoorGlass(0.73, 0.63, 0.088, -3.0630, rubberSealMat, 1);
+      buildDoorGlass(0.69, 0.59, 0.078, -3.0600, rearGlassMat, 2);
+    }
+    attachRearWindow(rearLeftPivot,   1);
+    attachRearWindow(rearRightPivot, -1);
+
+    // Smooth white cap over the stamped old handle recess on LEFT rear door (+X) + Czech Plate "CZ 5SB 657" (exterior only!)
     if (rearLeftPivot) {
-      const recessCap = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.20, 0.040), clayBodyMat);
-      recessCap.position.set(0.19, 1.18, -3.082);
+      const recessCap = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.20, 0.022), clayBodyMat);
+      recessCap.position.set(0.19, 1.18, -3.090);
       vanRoot.add(recessCap); vanRoot.updateMatrixWorld(true);
       rearLeftPivot.attach(recessCap);
 
       const plateMat = new THREE.MeshStandardMaterial({ map: makeCzechPlateTex(), roughness: 0.30, metalness: 0.12 });
-      const plateMesh = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.124, 0.014), plateMat);
-      plateMesh.position.set(0.424, 0.855, -3.095);
+      const plateMesh = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.124, 0.008), plateMat);
+      plateMesh.position.set(0.424, 0.855, -3.099);
       plateMesh.rotation.y = Math.PI;
       vanRoot.add(plateMesh);
       vanRoot.updateMatrixWorld(true);
@@ -959,10 +1076,10 @@
     wake(30);
   });
 
-  // === 14. GENTLE 800 RPM WINTER STEAM (IDLE) + THICK BLACK DIESEL SOOT (REV/OVERDRIVE) ===
+  // === 14. GTA SAN ANDREAS RHYTHMIC IDLE EXHAUST PUFFS + THICK BLACK DIESEL SOOT (REV/OVERDRIVE) ===
   const winterSteamTex = makeRadialTex([
-    [0.0, 'rgba(235,242,252,0.52)'], [0.40, 'rgba(210,222,238,0.26)'],
-    [0.75, 'rgba(185,198,216,0.08)'], [1.0, 'rgba(170,185,205,0.0)']
+    [0.0, 'rgba(232,240,250,0.82)'], [0.36, 'rgba(205,216,232,0.54)'],
+    [0.70, 'rgba(178,192,212,0.20)'], [1.0, 'rgba(160,175,195,0.0)']
   ], 128);
   const blackSootTex = makeRadialTex([
     [0.0, 'rgba(6,7,10,0.94)'], [0.38, 'rgba(14,16,22,0.74)'],
@@ -971,15 +1088,15 @@
   const smokeParticles = [];
   let steamPipeToggle = 0;
 
-  function spawnSmoke(mode) {
+  function spawnSmoke(mode, preAgeSteps = 0) {
     const isSoot = mode === 'soot';
-    const count = isSoot ? 3 : 1; // Idle 800 RPM: gentle single small wisp strictly from the pipe mouth!
+    const count = isSoot ? 3 : 1; // GTA San Andreas rhythmic idle exhaust puffs strictly from each AMG tip!
     for (let k = 0; k < count; k++) {
       const tip = exhaustTips[(isSoot ? k : (steamPipeToggle++)) % 2];
       const mat = new THREE.SpriteMaterial({
         map: isSoot ? blackSootTex : winterSteamTex,
         transparent: true,
-        opacity: isSoot ? 0.88 : 0.38,
+        opacity: isSoot ? 0.88 : 0.64,
         depthWrite: false
       });
       const sp = new THREE.Sprite(mat);
@@ -988,18 +1105,29 @@
         tip.y + (Math.random() - 0.5) * 0.012,
         tip.z + (Math.random() - 0.5) * 0.015
       );
-      const s0 = isSoot ? (0.28 + Math.random() * 0.14) : (0.085 + Math.random() * 0.04);
+      const s0 = isSoot ? (0.28 + Math.random() * 0.14) : (0.165 + Math.random() * 0.055);
       sp.scale.set(s0, s0, 1);
-      // Gentle slow 800 RPM drift strictly out of the angled tips vs fast thick black rev burst!
+      // Iconic GTA San Andreas rhythmic puff trail clearly drifting out of the twin AMG pipes!
       sp.userData = {
-        vx: (isSoot ? 0.022 : 0.0052) + Math.random() * (isSoot ? 0.007 : 0.002),
-        vy: (isSoot ? 0.008 : 0.0068) + Math.random() * (isSoot ? 0.005 : 0.002),
-        vz: (isSoot ? -0.042 : -0.0082) - Math.random() * (isSoot ? 0.012 : 0.003),
-        grow: isSoot ? 1.035 : 1.018,
+        vx: (isSoot ? 0.022 : 0.0125) + Math.random() * (isSoot ? 0.007 : 0.003),
+        vy: (isSoot ? 0.008 : 0.0085) + Math.random() * (isSoot ? 0.005 : 0.0025),
+        vz: (isSoot ? -0.042 : -0.0195) - Math.random() * (isSoot ? 0.012 : 0.004),
+        grow: isSoot ? 1.035 : 1.022,
         life: 1.0,
-        decay: isSoot ? 0.015 : 0.022,
-        baseOpacity: isSoot ? 0.88 : 0.36
+        decay: isSoot ? 0.015 : 0.0145,
+        baseOpacity: isSoot ? 0.88 : 0.64
       };
+      for (let st = 0; st < preAgeSteps; st++) {
+        sp.position.x += sp.userData.vx;
+        sp.position.y += sp.userData.vy;
+        sp.position.z += sp.userData.vz;
+        sp.userData.vx *= 0.985;
+        sp.userData.vz *= 0.988;
+        const sc = sp.scale.x * sp.userData.grow;
+        sp.scale.set(sc, sc, 1);
+        sp.userData.life -= sp.userData.decay;
+      }
+      sp.material.opacity = Math.max(0, sp.userData.life * sp.userData.baseOpacity);
       scene.add(sp);
       smokeParticles.push(sp);
     }
@@ -1030,7 +1158,7 @@
       state.lights.head = true;
       state.lights.fog = true;
       state.lights.hazard = true;
-      for (let i = 0; i < 3; i++) spawnSmoke('steam');
+      for (let i = 0; i < 6; i++) spawnSmoke('steam', i * 7);
     } else if (p === 'hood_open') {
       state.yaw = state.targetYaw = 0.56;
       state.pitch = state.targetPitch = 0.28;
@@ -1269,7 +1397,7 @@
       } else {
         vanRoot.rotation.z = lerp(vanRoot.rotation.z, Math.sin(t * 14) * 0.0010, 0.14);
         vanRoot.position.y = lerp(vanRoot.position.y, airDropY + Math.sin(t * 18) * 0.0008, 0.18);
-        if (!state.overdriveMode && now - lastSmoke > 240) { spawnSmoke('steam'); lastSmoke = now; }
+        if (!state.overdriveMode && now - lastSmoke > 95) { spawnSmoke('steam'); lastSmoke = now; }
       }
     } else {
       vanRoot.rotation.z = lerp(vanRoot.rotation.z, 0, 0.15);

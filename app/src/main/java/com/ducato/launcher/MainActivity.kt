@@ -18,8 +18,10 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
+import com.ducato.launcher.media.DucatoMediaListenerService
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -104,6 +106,7 @@ class MainActivity : ComponentActivity() {
     private val currentTrackState = mutableStateOf("")
     private val mediaPlayingState = mutableStateOf(false)
     private val mediaMutedState = mutableStateOf(false)
+    private val mediaListenerGrantedState = mutableStateOf(false)
     private var mediaReceiverRegistered = false
 
     private val speedKmhState = mutableIntStateOf(0)
@@ -307,8 +310,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun syncAudioState() {
+        mediaListenerGrantedState.value = DucatoMediaListenerService.isPermissionGranted(this)
+        DucatoMediaListenerService.refreshFromUi(this)
         val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        mediaPlayingState.value = am.isMusicActive
+        mediaPlayingState.value = am.isMusicActive || DucatoMediaListenerService.mediaState.value.isPlaying
         mediaMutedState.value = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             am.isStreamMute(AudioManager.STREAM_MUSIC) || am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
         } else {
@@ -316,11 +321,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun openMediaNotificationAccessSettings() {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+    }
+
     private fun dispatchMediaKey(keyCode: Int) {
-        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        val now = SystemClock.uptimeMillis()
-        am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
-        am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+        val action = when (keyCode) {
+            KeyEvent.KEYCODE_MEDIA_NEXT -> "next"
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "prev"
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "play_pause"
+            else -> null
+        }
+        val handled = action != null && DucatoMediaListenerService.dispatchTransport(action)
+        if (!handled) {
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            val now = SystemClock.uptimeMillis()
+            am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+            am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+        }
         if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
             mediaPlayingState.value = !mediaPlayingState.value
         }
@@ -416,8 +436,11 @@ class MainActivity : ComponentActivity() {
         var hoodOpen by remember { mutableStateOf(false) }
         var rearDoorsOpen by remember { mutableStateOf(false) }
 
-        val currentTrack by currentTrackState
-        val isMediaPlaying by mediaPlayingState
+        val broadcastTrack by currentTrackState
+        val liveMedia by DucatoMediaListenerService.mediaState.collectAsState()
+        val mediaPermissionGranted by mediaListenerGrantedState
+        val currentTrack = liveMedia.trackTitle.ifBlank { broadcastTrack }
+        val isMediaPlaying = liveMedia.isPlaying || mediaPlayingState.value
         val isMediaMuted by mediaMutedState
         val speedKmh by speedKmhState
 
@@ -471,16 +494,25 @@ class MainActivity : ComponentActivity() {
         }
 
         val pinInstalledApp: (InstalledApp) -> Unit = { app ->
-            if (rawTiles.none { !it.isWidget && it.packageName == app.packageName }) {
+            val currentSorted = repo.sortTiles(rawTiles, settings.sortMode)
+            val existing = currentSorted.firstOrNull { !it.isWidget && it.packageName == app.packageName }
+            val reordered = if (existing != null) {
+                // Move existing app straight to slot #1 of the home dock so it immediately appears on the home screen!
+                listOf(existing) + currentSorted.filterNot { it.id == existing.id }
+            } else {
                 val newTile = MetroTile(
                     id = UUID.randomUUID().toString(),
                     packageName = app.packageName,
                     customLabel = app.label,
                     size = TileSize.MEDIUM,
                     colorHex = 0xFFE8A838L,
-                    orderIndex = rawTiles.size
+                    orderIndex = 0
                 )
-                updateTiles(rawTiles + newTile)
+                listOf(newTile) + currentSorted
+            }
+            updateTiles(reordered.mapIndexed { idx, t -> t.copy(orderIndex = idx) })
+            if (settings.sortMode != TileSortMode.MANUAL) {
+                updateSettings(settings.copy(sortMode = TileSortMode.MANUAL))
             }
         }
 
@@ -510,13 +542,42 @@ class MainActivity : ComponentActivity() {
             }
 
             ActiveScreen.SETTINGS -> {
+                val deleteAnyTile: (MetroTile) -> Unit = { tile ->
+                    if (tile.isWidget && tile.appWidgetId != -1) {
+                        appWidgetHost.deleteAppWidgetId(tile.appWidgetId)
+                    }
+                    val remaining = repo.sortTiles(rawTiles.filterNot { it.id == tile.id }, settings.sortMode)
+                    updateTiles(remaining.mapIndexed { idx, t -> t.copy(orderIndex = idx) })
+                }
+                val moveAppTile: (MetroTile, Int) -> Unit = { tile, delta ->
+                    val allSorted = repo.sortTiles(rawTiles, settings.sortMode)
+                    val appList = allSorted.filterNot { it.isWidget }.toMutableList()
+                    val widgets = allSorted.filter { it.isWidget }
+                    val i = appList.indexOfFirst { it.id == tile.id }
+                    val target = i + delta
+                    if (i != -1 && target in appList.indices) {
+                        val tmp = appList[target]
+                        appList[target] = appList[i]
+                        appList[i] = tmp
+                        val merged = (appList + widgets).mapIndexed { idx, t -> t.copy(orderIndex = idx) }
+                        updateTiles(merged)
+                        if (settings.sortMode != TileSortMode.MANUAL) {
+                            updateSettings(settings.copy(sortMode = TileSortMode.MANUAL))
+                        }
+                    }
+                }
                 RivianSettingsScreen(
                     settings = settings,
                     installedApps = apps,
+                    pinnedApps = sortedTiles.filterNot { it.isWidget },
+                    pinnedWidgets = sortedTiles.filter { it.isWidget && it.appWidgetId != -1 },
                     onUpdateSettings = ::updateSettings,
                     onAddApp = pinInstalledApp,
+                    onMoveApp = moveAppTile,
+                    onDeleteApp = deleteAnyTile,
                     onRefreshApps = ::refreshInstalledAppsAsync,
                     onAddWidget = openWidgetPicker,
+                    onDeleteWidget = deleteAnyTile,
                     onPickWallpaperImage = { pickWallpaperLauncher.launch(arrayOf("image/*")) },
                     onRequestBtPermission = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -762,7 +823,13 @@ class MainActivity : ComponentActivity() {
                                 opacity = settings.tileOpacity,
                                 appWidgetHost = appWidgetHost,
                                 appWidgetManager = appWidgetManager,
-                                onLongClick = { editingTile = firstWidget }
+                                onLongClick = { editingTile = firstWidget },
+                                onDelete = {
+                                    if (firstWidget.appWidgetId != -1) {
+                                        appWidgetHost.deleteAppWidgetId(firstWidget.appWidgetId)
+                                    }
+                                    updateTiles(rawTiles.filterNot { it.id == firstWidget.id })
+                                }
                             )
                         }
 
@@ -822,6 +889,8 @@ class MainActivity : ComponentActivity() {
                             trackTitle = currentTrack,
                             isPlaying = isMediaPlaying,
                             isMuted = isMediaMuted,
+                            needsNotificationAccess = !mediaPermissionGranted && currentTrack.isBlank(),
+                            onRequestNotificationAccess = ::openMediaNotificationAccessSettings,
                             onNext = { dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) },
                             onPlayPause = { dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) },
                             onPrev = { dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) },
@@ -867,6 +936,12 @@ class MainActivity : ComponentActivity() {
                             onLaunchApp = { app -> launchPackage(app.packageName) },
                             onPinApp = pinInstalledApp,
                             onAddWidget = openWidgetPicker,
+                            onDeleteWidget = { widgetTile ->
+                                if (widgetTile.isWidget && widgetTile.appWidgetId != -1) {
+                                    appWidgetHost.deleteAppWidgetId(widgetTile.appWidgetId)
+                                }
+                                updateTiles(rawTiles.filterNot { it.id == widgetTile.id })
+                            },
                             onDismiss = { showAppDeck = false }
                         )
                     }

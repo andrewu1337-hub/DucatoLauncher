@@ -189,6 +189,8 @@ fun FrostedMusicPlayer(
     trackTitle: String,
     isPlaying: Boolean,
     isMuted: Boolean,
+    needsNotificationAccess: Boolean = false,
+    onRequestNotificationAccess: () -> Unit = {},
     onNext: () -> Unit,
     onPlayPause: () -> Unit,
     onPrev: () -> Unit,
@@ -221,21 +223,28 @@ fun FrostedMusicPlayer(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Track title cleanly above the buttons
+        // Track title cleanly above the buttons (tapping opens Notification Access if Android needs permission for track names!)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 4.dp)
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(enabled = needsNotificationAccess, onClick = onRequestNotificationAccess)
+                .padding(horizontal = 8.dp, vertical = 2.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.MusicNote,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.72f),
+                tint = if (needsNotificationAccess) Color(0xFFFDE68A) else Color.White.copy(alpha = 0.72f),
                 modifier = Modifier.size(14.dp)
             )
             Text(
-                text = trackTitle.ifBlank { "Музыка • Готов к воспроизведению" },
-                color = Color.White.copy(alpha = 0.92f),
+                text = when {
+                    trackTitle.isNotBlank() -> trackTitle
+                    needsNotificationAccess -> "Нажмите, чтобы включить названия треков ›"
+                    else -> "Музыка • Готов к воспроизведению"
+                },
+                color = if (needsNotificationAccess) Color(0xFFFDE68A) else Color.White.copy(alpha = 0.92f),
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -337,6 +346,7 @@ fun FloatingHomeWidgetCard(
     appWidgetHost: AppWidgetHost,
     appWidgetManager: AppWidgetManager,
     onLongClick: () -> Unit,
+    onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val info = remember(widgetTile.appWidgetId) {
@@ -369,6 +379,24 @@ fun FloatingHomeWidgetCard(
                 }
             }
         )
+        // Always-reachable subtle frosted delete button in top-right corner (never swallowed by AndroidView!)
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(Color(0xCC0D1119))
+                .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                .clickable(onClick = onDelete),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Удалить виджет",
+                tint = Color(0xFFFCA5A5),
+                modifier = Modifier.size(14.dp)
+            )
+        }
     }
 }
 
@@ -392,6 +420,7 @@ fun FrostedAppWidgetDeck(
     onLaunchApp: (InstalledApp) -> Unit,
     onPinApp: (InstalledApp) -> Unit,
     onAddWidget: () -> Unit,
+    onDeleteWidget: (MetroTile) -> Unit,
     onDismiss: () -> Unit
 ) {
     var activeTab by remember { mutableIntStateOf(0) } // 0 = Pinned & Widgets, 1 = All Apps
@@ -606,6 +635,24 @@ fun FrostedAppWidgetDeck(
                                                             setAppWidget(tile.appWidgetId, info)
                                                         }
                                                     }
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(6.dp)
+                                                    .size(26.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(0xCC0D1119))
+                                                    .border(0.8.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                                                    .clickable { onDeleteWidget(tile) },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = "Удалить виджет",
+                                                    tint = Color(0xFFFCA5A5),
+                                                    modifier = Modifier.size(14.dp)
                                                 )
                                             }
                                         } else {

@@ -48,10 +48,15 @@ private val RivianMuted = Color(0xFF8B949E)
 fun RivianSettingsScreen(
     settings: LauncherSettings,
     installedApps: List<InstalledApp>,
+    pinnedApps: List<MetroTile>,
+    pinnedWidgets: List<MetroTile>,
     onUpdateSettings: (LauncherSettings) -> Unit,
     onAddApp: (InstalledApp) -> Unit,
+    onMoveApp: (MetroTile, Int) -> Unit,
+    onDeleteApp: (MetroTile) -> Unit,
     onRefreshApps: () -> Unit,
     onAddWidget: () -> Unit,
+    onDeleteWidget: (MetroTile) -> Unit,
     onPickWallpaperImage: () -> Unit,
     onRequestBtPermission: () -> Unit,
     onClose: () -> Unit
@@ -269,14 +274,113 @@ fun RivianSettingsScreen(
             RivianSettingsGroup("РАБОЧИЙ СТОЛ") {
                 RivianActionRow(
                     icon = Icons.Default.Apps,
-                    title = "Добавить приложение",
-                    subtitle = "Выбрать и закрепить на главном экране",
+                    title = "Добавить приложение в док",
+                    subtitle = "Выбрать приложение (Google Maps и др.) на главный экран",
                     onClick = {
                         onRefreshApps()
                         appSearch = ""
                         showAppPicker = true
                     }
                 )
+                if (pinnedApps.isNotEmpty()) {
+                    val iconByPkg = remember(installedApps) { installedApps.associate { it.packageName to it.iconBitmap } }
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Иконки главного экрана (первые 5 в доке)",
+                            color = RivianMuted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        pinnedApps.forEachIndexed { idx, appTile ->
+                            val inDock = idx < 5
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = if (inDock) 0.055f else 0.025f))
+                                    .border(
+                                        1.dp,
+                                        if (inDock) RivianAmber.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.06f),
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val bmp = iconByPkg[appTile.packageName]
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp,
+                                        contentDescription = appTile.customLabel,
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(7.dp))
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Apps,
+                                        contentDescription = null,
+                                        tint = RivianAmber,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = appTile.customLabel,
+                                        color = RivianText,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = if (inDock) "В доке • позиция ${idx + 1}" else "В списке • поднимите ▲ в док",
+                                        color = if (inDock) RivianMint else RivianMuted,
+                                        fontSize = 10.5.sp
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onMoveApp(appTile, -1) },
+                                    enabled = idx > 0,
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.KeyboardArrowUp,
+                                        contentDescription = "Выше",
+                                        tint = if (idx > 0) RivianText else RivianMuted.copy(alpha = 0.3f),
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onMoveApp(appTile, 1) },
+                                    enabled = idx < pinnedApps.lastIndex,
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.KeyboardArrowDown,
+                                        contentDescription = "Ниже",
+                                        tint = if (idx < pinnedApps.lastIndex) RivianText else RivianMuted.copy(alpha = 0.3f),
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onDeleteApp(appTile) },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = "Удалить",
+                                        tint = Color(0xFFF87171),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
                 RivianActionRow(
                     icon = Icons.Default.Widgets,
@@ -287,6 +391,62 @@ fun RivianSettingsScreen(
                         onAddWidget()
                     }
                 )
+                if (pinnedWidgets.isNotEmpty()) {
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Добавленные виджеты (${pinnedWidgets.size})",
+                            color = RivianMuted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        pinnedWidgets.forEachIndexed { idx, widget ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.04f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Widgets,
+                                        contentDescription = null,
+                                        tint = RivianAmber,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = widget.customLabel.ifBlank { "Виджет #${idx + 1}" },
+                                        color = RivianText,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onDeleteWidget(widget) },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = "Удалить виджет",
+                                        tint = Color(0xFFF87171),
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
 
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
