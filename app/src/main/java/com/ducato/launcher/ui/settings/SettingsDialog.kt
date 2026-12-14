@@ -32,8 +32,6 @@ import androidx.compose.ui.unit.sp
 import com.ducato.launcher.data.InstalledApp
 import com.ducato.launcher.model.*
 import com.ducato.launcher.updater.OtaUpdater
-import com.ducato.launcher.updater.ReleaseInfo
-import kotlinx.coroutines.launch
 
 private val RivianBg = Color(0xFF0B0D10)
 private val RivianCard = Color(0xFF14181F)
@@ -58,15 +56,19 @@ fun RivianSettingsScreen(
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val currentVer = remember { OtaUpdater.getInstalledVersion(context) }
+    val otaState by OtaUpdater.state.collectAsState()
 
     var showAppPicker by remember { mutableStateOf(false) }
     var appSearch by remember { mutableStateOf("") }
-    var otaStatus by remember { mutableStateOf("") }
-    var releaseInfo by remember { mutableStateOf<ReleaseInfo?>(null) }
-    var downloadProgress by remember { mutableStateOf<Int?>(null) }
     var btRefreshTick by remember { mutableStateOf(0) }
+
+    // Android 14-16 BAL fallback: if PackageInstaller returned a confirmation intent while backgrounded, launch it cleanly from foreground Activity
+    LaunchedEffect(otaState.pendingConfirmIntent) {
+        val confirm = OtaUpdater.consumePendingConfirmIntent() ?: return@LaunchedEffect
+        runCatching { context.startActivity(confirm) }
+            .onFailure { err -> OtaUpdater.reportError("Не удалось открыть окно установки: ${err.message}") }
+    }
 
     val pairedDevices = remember(btRefreshTick) {
         runCatching {
@@ -433,7 +435,7 @@ fun RivianSettingsScreen(
                 }
             }
 
-            // 4. OTA UPDATES
+            // 4. OTA UPDATES (Native Android PackageInstaller.Session + Zero-Rate-Limit GitHub Redirect)
             RivianSettingsGroup("ОБНОВЛЕНИЯ (OTA)") {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -453,54 +455,63 @@ fun RivianSettingsScreen(
                     )
 
                     Button(
-                        onClick = {
-                            scope.launch {
-                                otaStatus = "Проверяю релизы на GitHub..."
-                                val res = OtaUpdater.checkLatestRelease(settings.githubRepoForOta)
-                                res.onSuccess { info ->
-                                    releaseInfo = info
-                                    otaStatus = if (info.versionName.removePrefix("v") == currentVer.removePrefix("v")) {
-                                        "Установлена актуальная версия (${info.versionName})"
-                                    } else {
-                                        "Доступна новая версия ${info.versionName}"
-                                    }
-                                }.onFailure { err ->
-                                    releaseInfo = null
-                                    otaStatus = "Ошибка: ${err.message ?: "нет связи с GitHub"}"
-                                }
-                            }
-                        },
+                        onClick = { OtaUpdater.checkForUpdates(context, repo.ifBlank { settings.githubRepoForOta }) },
+                        enabled = !otaState.busy,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = RivianSurface, contentColor = RivianText),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(46.dp)
                     ) {
-                        Text("Проверить обновления", fontWeight = FontWeight.Medium)
+                        Text(
+                            if (otaState.busy && otaState.downloadProgress == null) "Проверка..." else "Проверить обновления",
+                            fontWeight = FontWeight.Medium
+                        )
                     }
 
-                    if (otaStatus.isNotEmpty()) {
-                        Text(otaStatus, fontSize = 12.sp, color = RivianAmber)
+                    if (otaState.statusText.isNotEmpty()) {
+                        Text(
+                            text = otaState.statusText,
+                            fontSize = 12.sp,
+                            color = if (otaState.isError) Color(0xFFFF6B6B) else RivianAmber
+                        )
                     }
 
-                    releaseInfo?.let { info ->
+                    otaState.downloadProgress?.let { p ->
+                        if (p in 0..100) {
+                            LinearProgressIndicator(
+                                progress = { p / 100f },
+                                color = RivianMint,
+                                trackColor = RivianSurface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                color = RivianMint,
+                                trackColor = RivianSurface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                            )
+                        }
+                    }
+
+                    otaState.releaseInfo?.let { info ->
+                        val isSameVersion = info.versionName.removePrefix("v") == currentVer.removePrefix("v")
                         Button(
                             onClick = {
                                 if (!OtaUpdater.canInstallPackages(context)) {
-                                    otaStatus = "Разрешите установку APK и нажмите снова"
+                                    OtaUpdater.reportError("Включите разрешение «Установка неизвестных приложений» и нажмите снова")
                                     OtaUpdater.openInstallPermissionSettings(context)
                                     return@Button
                                 }
-                                scope.launch {
-                                    downloadProgress = 0
-                                    runCatching {
-                                        OtaUpdater.downloadAndInstall(context, info.apkUrl) { p -> downloadProgress = p }
-                                    }.onFailure { err ->
-                                        otaStatus = "Ошибка: ${err.message ?: "не удалось скачать"}"
-                                    }
-                                    downloadProgress = null
-                                }
+                                OtaUpdater.startDownloadAndInstall(context, info)
                             },
+                            enabled = !otaState.busy,
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = RivianMint, contentColor = RivianBg),
                             modifier = Modifier
@@ -508,13 +519,24 @@ fun RivianSettingsScreen(
                                 .height(46.dp)
                         ) {
                             Text(
-                                when (val p = downloadProgress) {
-                                    null -> "Установить ${info.versionName}"
-                                    in 0..100 -> "Скачивание $p%..."
+                                when (val p = otaState.downloadProgress) {
+                                    null -> if (isSameVersion) "Переустановить ${info.versionName}" else "Установить ${info.versionName}"
+                                    in 0..99 -> "Скачивание $p%..."
+                                    100 -> "Запуск установщика..."
                                     else -> "Скачивание..."
                                 },
                                 fontWeight = FontWeight.SemiBold
                             )
+                        }
+
+                        OutlinedButton(
+                            onClick = { OtaUpdater.openApkInBrowser(context, info.apkUrl) },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(42.dp)
+                        ) {
+                            Text("Скачать APK через браузер", color = RivianMuted, fontSize = 12.sp)
                         }
                     }
                 }
