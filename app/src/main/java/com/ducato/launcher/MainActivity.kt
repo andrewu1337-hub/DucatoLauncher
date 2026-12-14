@@ -414,7 +414,6 @@ class MainActivity : ComponentActivity() {
         var fogLightsOn by remember { mutableStateOf(false) }
         var hazardsOn by remember { mutableStateOf(false) }
         var hoodOpen by remember { mutableStateOf(false) }
-        var frontDoorsOpen by remember { mutableStateOf(false) }
         var rearDoorsOpen by remember { mutableStateOf(false) }
 
         val currentTrack by currentTrackState
@@ -775,7 +774,6 @@ class MainActivity : ComponentActivity() {
                                 fogLightsOn = fogLightsOn,
                                 hazardsOn = hazardsOn,
                                 hoodOpen = hoodOpen,
-                                frontDoorsOpen = frontDoorsOpen,
                                 rearDoorsOpen = rearDoorsOpen,
                                 showDoorsButton = settings.vehicleViewMode == VehicleViewMode.INTERACTIVE_3D,
                                 onEngineClick = {
@@ -811,10 +809,6 @@ class MainActivity : ComponentActivity() {
                                 onHoodClick = {
                                     hoodOpen = !hoodOpen
                                     sceneController.toggleDoor("hood")
-                                },
-                                onFrontDoorsClick = {
-                                    frontDoorsOpen = !frontDoorsOpen
-                                    sceneController.toggleDoor("front")
                                 },
                                 onDoorsClick = {
                                     rearDoorsOpen = !rearDoorsOpen
@@ -961,7 +955,6 @@ private fun FloatingVehicleControlPill(
     fogLightsOn: Boolean,
     hazardsOn: Boolean,
     hoodOpen: Boolean,
-    frontDoorsOpen: Boolean,
     rearDoorsOpen: Boolean,
     showDoorsButton: Boolean,
     onEngineClick: () -> Unit,
@@ -970,7 +963,6 @@ private fun FloatingVehicleControlPill(
     onFogClick: () -> Unit,
     onHazardsClick: () -> Unit,
     onHoodClick: () -> Unit,
-    onFrontDoorsClick: () -> Unit,
     onDoorsClick: () -> Unit
 ) {
     val pillShape = RoundedCornerShape(22.dp)
@@ -1052,13 +1044,6 @@ private fun FloatingVehicleControlPill(
                 active = hoodOpen,
                 activeColor = Color(0xFF38BDF8),
                 onClick = onHoodClick
-            )
-            VehicleActionIcon(
-                icon = Icons.Default.MeetingRoom,
-                contentDescription = "Передние двери",
-                active = frontDoorsOpen,
-                activeColor = Color(0xFF34D399),
-                onClick = onFrontDoorsClick
             )
             VehicleActionIcon(
                 icon = Icons.Default.SensorDoor,
