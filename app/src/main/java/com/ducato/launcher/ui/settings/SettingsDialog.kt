@@ -24,13 +24,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import com.ducato.launcher.data.InstalledApp
 import com.ducato.launcher.model.*
 import com.ducato.launcher.updater.OtaUpdater
@@ -129,7 +127,6 @@ fun RivianSettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(filtered, key = { it.packageName }) { app ->
-                    val bmp = remember(app.packageName) { app.icon.toBitmap(84, 84).asImageBitmap() }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -146,7 +143,7 @@ fun RivianSettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Image(
-                            bitmap = bmp,
+                            bitmap = app.iconBitmap,
                             contentDescription = app.label,
                             modifier = Modifier
                                 .size(34.dp)
@@ -211,6 +208,23 @@ fun RivianSettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // 0. VEHICLE VIEW MODE (120 FPS Studio Photo vs Optimized 3D WebGL)
+            RivianSettingsGroup("ОТОБРАЖЕНИЕ АВТОМОБИЛЯ") {
+                FlowRow(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    VehicleViewMode.entries.forEach { mode ->
+                        RivianSelectPill(
+                            label = mode.title,
+                            selected = settings.vehicleViewMode == mode,
+                            onClick = { onUpdateSettings(settings.copy(vehicleViewMode = mode)) }
+                        )
+                    }
+                }
+            }
+
             // 1. DESKTOP & TILES (All Add App / Add Widget / Sort controls live cleanly here!)
             RivianSettingsGroup("РАБОЧИЙ СТОЛ") {
                 RivianActionRow(

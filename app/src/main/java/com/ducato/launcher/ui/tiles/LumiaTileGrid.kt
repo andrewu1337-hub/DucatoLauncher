@@ -2,7 +2,6 @@ package com.ducato.launcher.ui.tiles
 
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
-import android.graphics.drawable.Drawable
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -16,7 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
@@ -26,7 +25,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.graphics.drawable.toBitmap
 import coil.compose.AsyncImage
 import com.ducato.launcher.model.MetroTile
 import com.ducato.launcher.model.TileSize
@@ -35,7 +33,7 @@ import com.ducato.launcher.model.TileSize
 @Composable
 fun LumiaTileGrid(
     tiles: List<MetroTile>,
-    appIcons: Map<String, Drawable>,
+    appIcons: Map<String, ImageBitmap>,
     tileOpacity: Float,
     blurEnabled: Boolean,
     appWidgetHost: AppWidgetHost,
@@ -132,7 +130,7 @@ fun LumiaTileGrid(
                                         )
                                         TileIconBadge(
                                             tile = tile,
-                                            drawable = appIcons[tile.packageName],
+                                            iconBitmap = appIcons[tile.packageName],
                                             badgeSize = 50.dp,
                                             iconSize = 36.dp
                                         )
@@ -157,7 +155,7 @@ fun LumiaTileGrid(
                                         Box(modifier = Modifier.align(Alignment.TopStart)) {
                                             TileIconBadge(
                                                 tile = tile,
-                                                drawable = appIcons[tile.packageName],
+                                                iconBitmap = appIcons[tile.packageName],
                                                 badgeSize = 46.dp,
                                                 iconSize = 34.dp
                                             )
@@ -184,7 +182,7 @@ fun LumiaTileGrid(
                                     ) {
                                         TileIconBadge(
                                             tile = tile,
-                                            drawable = appIcons[tile.packageName],
+                                            iconBitmap = appIcons[tile.packageName],
                                             badgeSize = 40.dp,
                                             iconSize = 28.dp
                                         )
@@ -213,7 +211,7 @@ fun LumiaTileGrid(
 @Composable
 private fun TileIconBadge(
     tile: MetroTile,
-    drawable: Drawable?,
+    iconBitmap: ImageBitmap?,
     badgeSize: Dp,
     iconSize: Dp
 ) {
@@ -234,12 +232,9 @@ private fun TileIconBadge(
                     .size(badgeSize)
                     .clip(badgeShape)
             )
-        } else if (drawable != null) {
-            val bmp = remember(tile.packageName) {
-                drawable.toBitmap(96, 96).asImageBitmap()
-            }
+        } else if (iconBitmap != null) {
             Image(
-                bitmap = bmp,
+                bitmap = iconBitmap,
                 contentDescription = tile.customLabel,
                 modifier = Modifier
                     .size(iconSize)

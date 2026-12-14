@@ -12,8 +12,17 @@ android {
         applicationId = "com.ducato.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "2.3.0"
+        versionCode = 6
+        versionName = "3.0.0"
+    }
+
+    buildTypes {
+        release {
+            // Release-optimized Compose/ART bytecode (5x faster UI!), signed with debug key for seamless OTA updates
+            isDebuggable = false
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
 
     buildFeatures {

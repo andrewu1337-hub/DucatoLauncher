@@ -16,12 +16,17 @@ enum class TileSortMode(val title: String) {
 }
 
 enum class WallpaperStyle(val title: String) {
-    SOLID_DARK("Глубокий чёрный"),
+    SOLID_DARK("Глубокий графит"),
     MINIMAL_LINES("Тонкие линии"),
-    MINIMAL_SQUARES("Геометрия: квадраты"),
+    MINIMAL_SQUARES("Квадраты"),
     MINIMAL_RHOMBS("Ромбы / сетка"),
     MINIMAL_STARS("Звёздное небо"),
-    CUSTOM_IMAGE("Свои обои из галереи")
+    CUSTOM_IMAGE("Из галереи")
+}
+
+enum class VehicleViewMode(val title: String) {
+    STUDIO_PHOTO("Студийное фото (120 FPS)"),
+    INTERACTIVE_3D("Интерактивное 3D")
 }
 
 data class MetroTile(
@@ -29,7 +34,7 @@ data class MetroTile(
     val packageName: String,
     val customLabel: String,
     val size: TileSize = TileSize.MEDIUM,
-    val colorHex: Long = 0xFF1F6FEB,
+    val colorHex: Long = 0xFFE8A838,
     val customIconUri: String? = null,
     val addedTimestamp: Long = System.currentTimeMillis(),
     val launchCount: Int = 0,
@@ -44,13 +49,13 @@ enum class ServicePartType(
     val defaultIntervalKm: Int,
     val highlightColorHex: Long
 ) {
-    ENGINE_OIL("engine_oil", "Масло ДВС", 10_000, 0xFFFFC107),
-    TIMING_BELT("timing_belt", "Ремень ГРМ", 90_000, 0xFF1A1A1A),
-    COOLANT("coolant", "Антифриз", 60_000, 0xFFFF4F8B),
+    ENGINE_OIL("engine_oil", "Масло ДВС", 10_000, 0xFFE8A838),
+    TIMING_BELT("timing_belt", "Ремень ГРМ", 90_000, 0xFFF59E0B),
+    COOLANT("coolant", "Антифриз", 60_000, 0xFFEC4899),
     GEARBOX_OIL("gearbox_oil", "Масло КПП", 60_000, 0xFFD97706),
     POWER_STEERING("power_steering", "Масло ГУР", 60_000, 0xFFEF4444),
     SHOCKS("shocks", "Амортизаторы", 80_000, 0xFF38BDF8),
-    SPRINGS("springs", "Пружины", 120_000, 0xFF22C55E),
+    SPRINGS("springs", "Пружины", 120_000, 0xFF34D399),
     LIGHTS("lights", "Лампы / Свет", 0, 0xFFFDE047),
     TECH_INSPECTION("inspection", "Техосмотр (ТО)", 0, 0xFFA855F7)
 }
@@ -79,6 +84,8 @@ enum class ObdPid(
 }
 
 data class LauncherSettings(
+    val vehicleViewMode: VehicleViewMode = VehicleViewMode.STUDIO_PHOTO,
+    val currentOdometerKm: Int = 0,
     val obdEnabled: Boolean = true,
     val obdDeviceAddress: String? = null,
     val fuelTankCapacityLiters: Float = 120f,
@@ -91,7 +98,7 @@ data class LauncherSettings(
     ),
     val tileOpacity: Float = 0.85f,
     val tileBlurEnabled: Boolean = true,
-    val wallpaperStyle: WallpaperStyle = WallpaperStyle.MINIMAL_RHOMBS,
+    val wallpaperStyle: WallpaperStyle = WallpaperStyle.SOLID_DARK,
     val customWallpaperUri: String? = null,
     val sortMode: TileSortMode = TileSortMode.MANUAL,
     val githubRepoForOta: String = "andrewu1337-hub/DucatoLauncher"

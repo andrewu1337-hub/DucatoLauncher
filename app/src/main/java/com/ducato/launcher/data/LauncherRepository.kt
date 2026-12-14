@@ -2,7 +2,9 @@ package com.ducato.launcher.data
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.Drawable
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import com.ducato.launcher.model.*
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -11,17 +13,26 @@ import java.util.UUID
 data class InstalledApp(
     val packageName: String,
     val label: String,
-    val icon: Drawable
+    val iconBitmap: ImageBitmap
 )
 
 class LauncherRepository(private val context: Context) {
     private val prefs = context.getSharedPreferences("ducato_launcher_prefs", Context.MODE_PRIVATE)
     private val gson = Gson()
 
+    @Suppress("USELESS_ELVIS")
     fun loadSettings(): LauncherSettings {
         val json = prefs.getString("settings", null) ?: return LauncherSettings()
-        return runCatching { gson.fromJson(json, LauncherSettings::class.java) }
+        val loaded = runCatching { gson.fromJson(json, LauncherSettings::class.java) }
             .getOrDefault(LauncherSettings())
+        // Guard against Gson setting null for newly added fields on upgrade from older versions
+        return loaded.copy(
+            vehicleViewMode = loaded.vehicleViewMode ?: VehicleViewMode.STUDIO_PHOTO,
+            activeObdPids = loaded.activeObdPids ?: LauncherSettings().activeObdPids,
+            wallpaperStyle = loaded.wallpaperStyle ?: WallpaperStyle.SOLID_DARK,
+            sortMode = loaded.sortMode ?: TileSortMode.MANUAL,
+            githubRepoForOta = loaded.githubRepoForOta ?: "andrewu1337-hub/DucatoLauncher"
+        )
     }
 
     fun saveSettings(settings: LauncherSettings) {
@@ -62,7 +73,7 @@ class LauncherRepository(private val context: Context) {
         if (json != null) {
             val type = object : TypeToken<List<ServiceRecord>>() {}.type
             val list = runCatching { gson.fromJson<List<ServiceRecord>>(json, type) }.getOrNull()
-            list?.forEach { defaults[it.part] = it }
+            list?.forEach { if (it.part != null) defaults[it.part] = it }
         }
         return defaults
     }
@@ -71,17 +82,20 @@ class LauncherRepository(private val context: Context) {
         prefs.edit().putString("service_records", gson.toJson(records.values.toList())).apply()
     }
 
+    // Call from Dispatchers.IO — pre-decodes crisp 96px bitmaps off the UI thread for 120 FPS UI!
     fun getInstalledApps(): List<InstalledApp> {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         return pm.queryIntentActivities(intent, 0)
             .filter { it.activityInfo.packageName != context.packageName }
-            .map { info ->
-                InstalledApp(
-                    packageName = info.activityInfo.packageName,
-                    label = info.loadLabel(pm).toString(),
-                    icon = info.loadIcon(pm)
-                )
+            .mapNotNull { info ->
+                runCatching {
+                    InstalledApp(
+                        packageName = info.activityInfo.packageName,
+                        label = info.loadLabel(pm).toString(),
+                        iconBitmap = info.loadIcon(pm).toBitmap(96, 96).asImageBitmap()
+                    )
+                }.getOrNull()
             }
             .sortedBy { it.label.lowercase() }
     }

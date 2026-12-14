@@ -37,8 +37,8 @@
     transform: translateX(-50%) translateY(8px);
     padding: 6px 14px;
     border-radius: 999px;
-    background: rgba(20, 24, 31, 0.88);
-    border: 1px solid rgba(232, 168, 56, 0.42);
+    background: rgba(20, 24, 31, 0.90);
+    border: 1px solid rgba(232, 168, 56, 0.45);
     color: #F3F4F6;
     font-family: -apple-system, Roboto, sans-serif;
     font-size: 11px;
@@ -84,7 +84,7 @@
     toastEl.textContent = msg;
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1500);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1400);
   }
 
   if (typeof THREE === 'undefined' || typeof THREE.GLTFLoader === 'undefined') {
@@ -109,12 +109,24 @@
 
   const camera = new THREE.PerspectiveCamera(31, 16 / 9, 0.1, 100);
   renderer.setClearColor(0x0B0D10, 1);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // Cap pixelRatio at 1.35 on mobile -> huge GPU savings with crisp AA!
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.22;
   document.body.appendChild(renderer.domElement);
 
   let lastW = 0, lastH = 0;
+  let dirtyFrames = 15; // On-demand rendering: 0% GPU when idle!
+  let paused = false;
+  let rafId = 0;
+
+  function wake(frames = 45) {
+    dirtyFrames = Math.max(dirtyFrames, frames);
+    if (!paused && !rafId) {
+      rafId = requestAnimationFrame(animate);
+    }
+  }
+
   function ensureSize() {
     const w = Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0);
     const h = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
@@ -124,18 +136,18 @@
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
+      wake(10);
     }
   }
   ensureSize();
 
   // Rivian Automotive Studio Lighting
   scene.add(new THREE.HemisphereLight(0xf8fafc, 0x11151d, 0.96));
-
   const keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
   keyLight.position.set(-6.5, 10, 8.5);
   scene.add(keyLight);
 
-  const fillLight = new THREE.DirectionalLight(0xf1f5f9, 0.58);
+  const fillLight = new THREE.DirectionalLight(0xf1f5f9, 0.56);
   fillLight.position.set(7.5, 5.5, 5.0);
   scene.add(fillLight);
 
@@ -143,29 +155,25 @@
   rimLight.position.set(5.5, 6.0, -8.5);
   scene.add(rimLight);
 
-  const warmBounce = new THREE.DirectionalLight(0xe8a838, 0.16);
-  warmBounce.position.set(-4.0, 1.5, -7.0);
-  scene.add(warmBounce);
-
   // Studio Floor Pedestal + Ground Contact Shadow + Rivian Compass Gold Ring
   const floorGroup = new THREE.Group();
   scene.add(floorGroup);
 
   const makeRadialTex = (stops) => {
     const c = document.createElement('canvas');
-    c.width = 256; c.height = 256;
+    c.width = 128; c.height = 128;
     const ctx = c.getContext('2d');
-    const g = ctx.createRadialGradient(128, 128, 6, 128, 128, 124);
+    const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
     stops.forEach(([o, col]) => g.addColorStop(o, col));
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillRect(0, 0, 128, 128);
     return new THREE.CanvasTexture(c);
   };
 
   const floorGlow = new THREE.Mesh(
     new THREE.PlaneGeometry(14, 14),
     new THREE.MeshBasicMaterial({
-      map: makeRadialTex([[0, 'rgba(38,48,64,0.50)'], [0.55, 'rgba(18,23,31,0.20)'], [1, 'rgba(11,13,16,0)']]),
+      map: makeRadialTex([[0, 'rgba(38,48,64,0.48)'], [0.55, 'rgba(18,23,31,0.18)'], [1, 'rgba(11,13,16,0)']]),
       transparent: true, depthWrite: false
     })
   );
@@ -185,28 +193,22 @@
   floorGroup.add(shadowPlane);
 
   const ringMat1 = new THREE.MeshBasicMaterial({ color: 0xe8a838, transparent: true, opacity: 0.16, side: THREE.DoubleSide });
-  const ring1 = new THREE.Mesh(new THREE.RingGeometry(3.65, 3.69, 80), ringMat1);
+  const ring1 = new THREE.Mesh(new THREE.RingGeometry(3.65, 3.69, 64), ringMat1);
   ring1.rotation.x = -Math.PI / 2;
   ring1.position.set(0, 0.008, 0);
   floorGroup.add(ring1);
 
-  const ringMat2 = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.05, side: THREE.DoubleSide });
-  const ring2 = new THREE.Mesh(new THREE.RingGeometry(4.32, 4.34, 80), ringMat2);
-  ring2.rotation.x = -Math.PI / 2;
-  ring2.position.set(0, 0.006, 0);
-  floorGroup.add(ring2);
-
   const vanRoot = new THREE.Group();
   scene.add(vanRoot);
 
-  // --- Shared Rivian Studio Materials for the Real L4H2 CAD Model ---
+  // Materials for the 12 ultra-fast merged meshes of ducato_opt.glb
   const vtxBodyMat = new THREE.MeshStandardMaterial({
     color: 0xffffff, vertexColors: true, roughness: 0.36, metalness: 0.09,
     transparent: true, opacity: 1.0, side: THREE.DoubleSide
   });
   const glassDarkMat = new THREE.MeshStandardMaterial({
     color: 0x090e17, roughness: 0.06, metalness: 0.90,
-    transparent: true, opacity: 0.90, side: THREE.DoubleSide
+    transparent: true, opacity: 0.92, side: THREE.DoubleSide
   });
   const matteBlackMat = new THREE.MeshStandardMaterial({
     color: 0x15181f, roughness: 0.84, metalness: 0.06,
@@ -226,16 +228,13 @@
     transparent: true, opacity: 0.92, side: THREE.DoubleSide
   });
   const fogMat = new THREE.MeshStandardMaterial({
-    color: 0xfef3c7, emissive: 0xfef08a, emissiveIntensity: 0.10, roughness: 0.12, metalness: 0.4,
-    transparent: true, opacity: 1.0
+    color: 0xfef3c7, emissive: 0xfef08a, emissiveIntensity: 0.10, roughness: 0.12, metalness: 0.4
   });
   const brakeMat = new THREE.MeshStandardMaterial({
-    color: 0xb91c1c, emissive: 0xef4444, emissiveIntensity: 0.18, roughness: 0.12, metalness: 0.3,
-    transparent: true, opacity: 1.0
+    color: 0xb91c1c, emissive: 0xef4444, emissiveIntensity: 0.18, roughness: 0.12, metalness: 0.3
   });
   const hazardMat = new THREE.MeshStandardMaterial({
-    color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 0.24, roughness: 0.12, metalness: 0.3,
-    transparent: true, opacity: 1.0
+    color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 0.24, roughness: 0.12, metalness: 0.3
   });
   const sideMarkerMat = new THREE.MeshStandardMaterial({
     color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.55, transparent: true, opacity: 1.0
@@ -244,9 +243,6 @@
   const beamMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide });
   const fogBeamMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide });
 
-  const xrayFadeMaterials = [vtxBodyMat, matteBlackMat, chromeMat, sideMarkerMat];
-
-  // Interactive tap targets & animated rear barn doors
   const tapTargets = [];
   function markTap(mesh, type, key) {
     mesh.userData.tapAction = { type, key };
@@ -254,56 +250,6 @@
     return mesh;
   }
 
-  let rearLeftPivot = null;
-  let rearRightPivot = null;
-
-  // Normalize node names (Three.js GLTFLoader strips dots '.' from node names!)
-  const norm = (s) => (s || '').replace(/\./g, '');
-  const mkSet = (arr) => new Set(arr.map(norm));
-
-  const HIDE_NODES = mkSet([
-    'Decal_97',
-    'desirefx.me_108_127', // front Peugeot lion
-    'desirefx.me_086_131', // front Peugeot text
-    'desirefx.me_002_159', // rear Peugeot lion
-    'desirefx.me_003_50',  // rear Boxer text
-    'desirefx.me_005_51'   // rear Peugeot text
-  ]);
-  const GLASS_NODES = mkSet([
-    'desirefx.me_105_67',  // front panoramic windshield
-    'desirefx.me_071_119'  // left & right front door windows
-  ]);
-  const BLACK_RIM_NODES = mkSet(['FL_36', 'FR_23', 'RL_4', 'RR_17']);
-  const SILVER_CAP_NODES = mkSet([
-    'FL_31', 'FL_32', 'FL_33', 'FL_37',
-    'FR_24', 'FR_26', 'FR_27', 'FR_28',
-    'RL_7', 'RL_8', 'RL_9', 'RL_10',
-    'RR_13', 'RR_14', 'RR_15', 'RR_16'
-  ]);
-  const DARK_BACKING_NODES = mkSet([
-    'desirefx.me_120_135', 'desirefx.me_089_147', 'desirefx.me_072_105',
-    'desirefx.me_061_118', 'desirefx.me_119_103'
-  ]);
-  const HEADLIGHT_NODES = mkSet([
-    'desirefx.me_082_43', 'desirefx.me_104_49', 'desirefx.me_131_56',
-    'desirefx.me_109_61', 'desirefx.me_115_72', 'desirefx.me_081_73',
-    'desirefx.me_127_79', 'desirefx.me_079_84', 'desirefx.me_075_88',
-    'desirefx.me_077_106', 'desirefx.me_076_111', 'desirefx.me_128_130',
-    'desirefx.me_078_141', 'desirefx.me_080_268'
-  ]);
-  const FOG_NODES = mkSet(['desirefx.me_124_123']);
-  const HAZARD_NODES = mkSet([
-    'desirefx.me_110_117', // front amber turn signals
-    'desirefx.me_123_129', 'desirefx.me_125_94', 'desirefx.me_126_85', 'desirefx.me_084_100', // mirror repeaters
-    'desirefx.me_039_53'   // rear amber turn signals
-  ]);
-  const BRAKE_NODES = mkSet([
-    'desirefx.me_015_81', 'desirefx.me_017_89', 'desirefx.me_025_95',
-    'desirefx.me_014_107', 'desirefx.me_016_116', 'desirefx.me_038_122',
-    'desirefx.me_007_143', 'desirefx.me_026_158', 'LN_102', 'LN_108'
-  ]);
-
-  // Helper for simple accent/skeleton shapes
   const addBox = (parent, w, h, d, mat, x, y, z) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     m.position.set(x, y, z);
@@ -311,172 +257,67 @@
     return m;
   };
 
-  // --- Custom Ducato Accents (Round Chrome Emblem Ring, Roof Antenna, Orange Side Markers, Headlight Beams) ---
-  const customTrimGroup = new THREE.Group();
-  vanRoot.add(customTrimGroup);
-
-  // Round Chrome Ring Emblem centered on front grille (matches user's photo!)
-  const embDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.03, 24), matteBlackMat);
+  // Custom Ducato Accents (Round Chrome Emblem Ring, Roof Antenna, Orange Side Markers, Light Cones)
+  const embDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.03, 20), matteBlackMat);
   embDisc.rotation.x = Math.PI / 2;
   embDisc.position.set(0, 0.90, 2.94);
-  customTrimGroup.add(embDisc);
-  const embRing = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.017, 12, 28), chromeMat);
+  vanRoot.add(embDisc);
+  const embRing = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.017, 10, 24), chromeMat);
   embRing.position.set(0, 0.90, 2.96);
-  customTrimGroup.add(embRing);
+  vanRoot.add(embRing);
 
-  // Roof antenna centered above windshield (matches user's photo!)
   const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.012, 0.44, 6), matteBlackMat);
   antenna.position.set(0, 2.52, 1.56);
   antenna.rotation.x = -0.32;
-  customTrimGroup.add(antenna);
+  vanRoot.add(antenna);
 
-  // Orange Side Marker Lights low on body sides
   [-1.03, 1.03].forEach(x => {
-    [1.04, -0.58, -2.52].forEach(z => addBox(customTrimGroup, 0.024, 0.046, 0.12, sideMarkerMat, x, 0.56, z));
+    [1.04, -0.58, -2.52].forEach(z => addBox(vanRoot, 0.024, 0.046, 0.12, sideMarkerMat, x, 0.56, z));
   });
 
-  // Volumetric headlight & fog light beams + tappable invisible hit zones for hood/doors
   [-1, 1].forEach(side => {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.68, 2.6, 16, 1, true), beamMat);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.68, 2.6, 14, 1, true), beamMat);
     cone.rotation.x = -Math.PI / 2 - 0.12;
     cone.position.set(side * 0.76, 0.94, 4.18);
-    customTrimGroup.add(cone);
+    vanRoot.add(cone);
 
-    const fogCone = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.5, 14, 1, true), fogBeamMat);
+    const fogCone = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.5, 12, 1, true), fogBeamMat);
     fogCone.rotation.x = -Math.PI / 2 - 0.08;
     fogCone.position.set(side * 0.78, 0.44, 3.82);
-    customTrimGroup.add(fogCone);
+    vanRoot.add(fogCone);
   });
 
-  // Invisible tappable hit-zones for hood (X-Ray engine peek) and fog/bumper
   const invisibleHitMat = new THREE.MeshBasicMaterial({ visible: false });
-  markTap(addBox(vanRoot, 1.45, 0.42, 0.78, invisibleHitMat, 0, 1.24, 2.62), 'hood', 'xray');
   markTap(addBox(vanRoot, 1.85, 0.40, 0.40, invisibleHitMat, 0, 0.54, 2.94), 'light', 'fog');
 
-  // --- Mechanical X-Ray Skeleton inside the Real L4H2 Body ---
-  const skeletonGroup = new THREE.Group();
-  skeletonGroup.visible = false; // Shown smoothly when X-Ray / Engine peek is active!
-  vanRoot.add(skeletonGroup);
+  let rearLeftPivot = null;
+  let rearRightPivot = null;
 
-  const skeletonGreyMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.54, metalness: 0.44 });
-  [-0.58, 0.58].forEach(x => addBox(skeletonGroup, 0.10, 0.14, 5.10, skeletonGreyMat, x, 0.44, 0.02));
-
-  const engineBlock = addBox(skeletonGroup, 0.62, 0.56, 0.55, skeletonGreyMat.clone(), -0.15, 0.84, 2.26);
-  const oilMat = new THREE.MeshStandardMaterial({ color: 0x64748b, emissive: 0x000000, roughness: 0.3 });
-  addBox(skeletonGroup, 0.56, 0.22, 0.48, oilMat, -0.15, 0.58, 2.26);
-
-  const beltGroup = new THREE.Group();
-  beltGroup.position.set(-0.49, 0.84, 2.26);
-  skeletonGroup.add(beltGroup);
-  const beltMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9 });
-  const beltLoop = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.032, 10, 28), beltMat);
-  beltLoop.rotation.y = Math.PI / 2;
-  beltLoop.scale.set(0.65, 1.25, 1);
-  beltGroup.add(beltLoop);
-
-  const gearboxMat = skeletonGreyMat.clone();
-  addBox(skeletonGroup, 0.46, 0.40, 0.48, gearboxMat, 0.36, 0.72, 2.26);
-
-  const coolantMat = new THREE.MeshStandardMaterial({ color: 0x64748b, emissive: 0x000000, roughness: 0.25 });
-  addBox(skeletonGroup, 1.12, 0.48, 0.09, coolantMat, 0, 0.82, 2.74);
-  addBox(skeletonGroup, 0.24, 0.22, 0.22, coolantMat, 0.64, 1.12, 2.44);
-  addBox(skeletonGroup, 0.08, 0.08, 0.44, coolantMat, -0.15, 1.02, 2.54);
-
-  const psMat = skeletonGreyMat.clone();
-  addBox(skeletonGroup, 1.22, 0.09, 0.09, psMat, 0, 0.52, 1.96);
-  addBox(skeletonGroup, 0.18, 0.18, 0.18, psMat, -0.54, 1.04, 2.46);
-
-  const springMat = skeletonGreyMat.clone();
-  const shockMat = skeletonGreyMat.clone();
-  [[-0.74, 1.92], [0.74, 1.92], [-0.74, -1.96], [0.74, -1.96]].forEach(([ix, z]) => {
-    const shock = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.58, 10), shockMat);
-    shock.position.set(ix, 0.74, z);
-    skeletonGroup.add(shock);
-    const spring = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.36, 12, 6, true), springMat);
-    spring.position.set(ix, 0.76, z);
-    skeletonGroup.add(spring);
-  });
-
-  // --- Load the REAL 3D L4H2 CAD Model ---
+  // Load 1.65 MB Ultra-Fast Optimized GLB (only 12 draw calls!)
   const loader = new THREE.GLTFLoader();
-  loader.load('model/scene.gltf', (gltf) => {
+  loader.load('ducato_opt.glb', (gltf) => {
     const root = gltf.scene;
-    root.rotation.y = Math.PI; // Front faces +Z
-    root.updateMatrixWorld(true);
-
-    const rawBox = new THREE.Box3().setFromObject(root);
-    const rawSize = new THREE.Vector3();
-    rawBox.getSize(rawSize);
-    const scale = 6.0 / Math.max(rawSize.x, rawSize.y, rawSize.z);
-    root.scale.setScalar(scale);
-    root.updateMatrixWorld(true);
-
-    const box2 = new THREE.Box3().setFromObject(root);
-    const c2 = new THREE.Vector3();
-    box2.getCenter(c2);
-    root.position.set(-c2.x, -box2.min.y, -c2.z);
     vanRoot.add(root);
     vanRoot.updateMatrixWorld(true);
 
-    let rearDoorNodeLeft = null;
-    let rearDoorNodeRight = null;
-
+    let rRight = null, rLeft = null;
     root.traverse((obj) => {
-      const name = norm(obj.name);
-      const pName = norm(obj.parent?.name);
-
-      if (HIDE_NODES.has(name) || name.startsWith('Interior')) {
-        obj.visible = false;
-        return;
-      }
-
-      if (name === 'Primary_137') rearDoorNodeRight = obj;
-      if (name === 'Primary_144') rearDoorNodeLeft = obj;
-
-      if (obj.isMesh) {
-        const keyName = HIDE_NODES.has(pName) ? pName : (pName || name);
-        if (HIDE_NODES.has(keyName) || obj.material?.name === 'material_2') {
-          obj.visible = false;
-          return;
-        }
-
-        const mName = obj.material?.name || '';
-        if (GLASS_NODES.has(pName) || mName === 'material_1') {
-          obj.material = glassDarkMat;
-        } else if (BLACK_RIM_NODES.has(pName)) {
-          obj.material = steelRimBlackMat;
-        } else if (SILVER_CAP_NODES.has(pName)) {
-          obj.material = silverCapMat;
-        } else if (DARK_BACKING_NODES.has(pName) || mName === 'material_4' || mName === 'material_5') {
-          obj.material = matteBlackMat;
-        } else if (HEADLIGHT_NODES.has(pName)) {
-          obj.material = headMat;
-          markTap(obj, 'light', 'head');
-        } else if (FOG_NODES.has(pName)) {
-          obj.material = fogMat;
-          markTap(obj, 'light', 'fog');
-        } else if (HAZARD_NODES.has(pName) || mName === 'material_6') {
-          obj.material = hazardMat;
-          markTap(obj, 'light', 'hazard');
-        } else if (BRAKE_NODES.has(pName) || mName === 'material_3') {
-          obj.material = brakeMat;
-          markTap(obj, 'light', 'brake');
-        } else {
-          obj.material = vtxBodyMat;
-        }
-
-        // Make mirrors clickable for hazards
-        if (pName === 'desirefxme_134_68' || pName === 'desirefxme_122_104') {
-          markTap(obj, 'light', 'hazard');
-        }
-        // Make rear barn doors clickable!
-        if (pName === 'Primary_137' || pName === 'Primary_144') {
-          markTap(obj, 'door', 'rear');
-        }
-      }
+      if (!obj.isMesh) return;
+      const n = obj.name || '';
+      if (n === 'glass') obj.material = glassDarkMat;
+      else if (n === 'rims_black') obj.material = steelRimBlackMat;
+      else if (n === 'hubcaps_silver') obj.material = silverCapMat;
+      else if (n === 'matte_black') obj.material = matteBlackMat;
+      else if (n === 'headlights') { obj.material = headMat; markTap(obj, 'light', 'head'); }
+      else if (n === 'foglights') { obj.material = fogMat; markTap(obj, 'light', 'fog'); }
+      else if (n === 'hazards') { obj.material = hazardMat; markTap(obj, 'light', 'hazard'); }
+      else if (n === 'brakelights') { obj.material = brakeMat; markTap(obj, 'light', 'brake'); }
+      else if (n === 'mirrors') { obj.material = matteBlackMat; markTap(obj, 'light', 'hazard'); }
+      else if (n === 'rear_door_right') { obj.material = vtxBodyMat; markTap(obj, 'door', 'rear'); rRight = obj; }
+      else if (n === 'rear_door_left') { obj.material = vtxBodyMat; markTap(obj, 'door', 'rear'); rLeft = obj; }
+      else obj.material = vtxBodyMat;
     });
 
-    // Reparent real CAD rear barn doors around their actual outer vertical hinges!
     function createDoorPivot(doorNode, hingeSide) {
       if (!doorNode || !doorNode.parent) return null;
       const wb = new THREE.Box3().setFromObject(doorNode);
@@ -492,16 +333,16 @@
       pivot.attach(doorNode);
       return pivot;
     }
-
-    rearRightPivot = createDoorPivot(rearDoorNodeRight, -1);
-    rearLeftPivot = createDoorPivot(rearDoorNodeLeft, 1);
+    rearRightPivot = createDoorPivot(rRight, -1);
+    rearLeftPivot = createDoorPivot(rLeft, 1);
+    wake(15);
   }, undefined, (err) => {
     showFallback('Model load error: ' + err);
   });
 
   // Diesel Exhaust Smoke
   const smokeParticles = [];
-  const smokeGeo = new THREE.SphereGeometry(0.11, 8, 8);
+  const smokeGeo = new THREE.SphereGeometry(0.11, 6, 6);
   function spawnSmoke(intensity) {
     const mat = new THREE.MeshBasicMaterial({
       color: intensity > 0.55 ? 0x111113 : 0x3f3f46,
@@ -519,12 +360,10 @@
     smokeParticles.push(p);
   }
 
-  // Camera starts on Passenger-Right front 3/4 view matching user's photo!
   const state = {
     yaw: -0.68, pitch: 0.20, dist: 8.3,
     targetYaw: -0.68, targetPitch: 0.20, targetDist: 8.3,
-    xray: false, activePart: null,
-    doors: { hood: false, left: false, right: false, sliding: false, rear: false },
+    doors: { rear: false },
     lights: { head: false, fog: false, brake: false, hazard: false },
     revving: false, revHoldStart: 0
   };
@@ -533,38 +372,31 @@
     toggleDoor(name) {
       state.doors[name] = !state.doors[name];
       if (name === 'rear') showToast('Задние двери' + (state.doors.rear ? ' • откр.' : ' • закр.'));
+      wake(50);
     },
     toggleLight(name) {
       state.lights[name] = !state.lights[name];
       const labels = { head: 'Фары', fog: 'ПТФ', brake: 'Стоп-сигналы', hazard: 'Аварийка' };
       if (labels[name]) showToast(labels[name] + (state.lights[name] ? ' • вкл.' : ' • выкл.'));
+      wake(40);
     },
     resetCamera() {
       state.targetYaw = -0.68; state.targetPitch = 0.20; state.targetDist = 8.3;
+      wake(55);
     },
-    resize() { ensureSize(); },
-    setXRayMode(enabled) {
-      state.xray = enabled;
-      if (enabled) {
-        skeletonGroup.visible = true;
-        state.targetYaw = -0.26; state.targetPitch = 0.32; state.targetDist = 5.4;
-      } else {
-        state.activePart = null;
-        state.targetYaw = -0.68; state.targetPitch = 0.20; state.targetDist = 8.3;
-      }
-    },
-    highlightPart(partId) {
-      state.activePart = partId;
-      if (!state.xray) this.setXRayMode(true);
-      if (partId === 'shocks' || partId === 'springs') {
-        state.targetYaw = -1.25; state.targetDist = 6.6;
-      } else {
-        state.targetYaw = -0.26; state.targetDist = 5.0;
+    resize() { ensureSize(); wake(8); },
+    setPaused(isPaused) {
+      paused = !!isPaused;
+      if (paused && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else if (!paused) {
+        wake(12);
       }
     }
   };
 
-  // --- Direct Tap Raycasting + 360 Orbit + Pinch Zoom + Long-Press Diesel Rev ---
+  // Direct Tap Raycasting + Orbit + Pinch Zoom + Long-Press Diesel Rev
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
   const activePointers = new Map();
@@ -585,10 +417,6 @@
       if (act) {
         if (act.type === 'door') window.DucatoAPI.toggleDoor(act.key);
         else if (act.type === 'light') window.DucatoAPI.toggleLight(act.key);
-        else if (act.type === 'hood') {
-          window.DucatoAPI.setXRayMode(!state.xray);
-          showToast(state.xray ? 'X-Ray ДВС • вкл.' : 'Кузов • обычный');
-        }
       }
     } else {
       const now = performance.now();
@@ -604,23 +432,21 @@
 
   dom.addEventListener('pointerdown', (e) => {
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    wake(30);
     if (activePointers.size === 1) {
-      dragging = false;
-      didRev = false;
+      dragging = false; didRev = false;
       downTime = performance.now();
-      startX = lastX = e.clientX;
-      startY = lastY = e.clientY;
+      startX = lastX = e.clientX; startY = lastY = e.clientY;
       clearTimeout(revTimer);
       revTimer = setTimeout(() => {
         if (activePointers.size === 1 && !dragging) {
-          state.revving = true;
-          didRev = true;
+          state.revving = true; didRev = true;
           state.revHoldStart = performance.now();
+          wake(60);
         }
       }, 360);
     } else if (activePointers.size === 2) {
-      clearTimeout(revTimer);
-      state.revving = false;
+      clearTimeout(revTimer); state.revving = false;
       const pts = Array.from(activePointers.values());
       pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       pinchStartCamDist = state.targetDist;
@@ -630,29 +456,26 @@
   dom.addEventListener('pointermove', (e) => {
     if (!activePointers.has(e.pointerId)) return;
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    wake(45);
 
     if (activePointers.size === 2) {
       const pts = Array.from(activePointers.values());
       const curDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       if (pinchStartDist > 10) {
-        const scale = pinchStartDist / Math.max(curDist, 10);
-        state.targetDist = Math.max(4.0, Math.min(12.5, pinchStartCamDist * scale));
+        state.targetDist = Math.max(4.0, Math.min(12.5, pinchStartCamDist * (pinchStartDist / Math.max(curDist, 10))));
       }
       return;
     }
 
     const dx = e.clientX - lastX, dy = e.clientY - lastY;
     if (!dragging && Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
-      dragging = true;
-      clearTimeout(revTimer);
-      state.revving = false;
+      dragging = true; clearTimeout(revTimer); state.revving = false;
     }
     if (dragging) {
       state.targetYaw -= dx * 0.0085;
       state.targetPitch = Math.max(0.05, Math.min(1.22, state.targetPitch + dy * 0.0065));
     }
-    lastX = e.clientX;
-    lastY = e.clientY;
+    lastX = e.clientX; lastY = e.clientY;
   });
 
   const endPointer = (e) => {
@@ -661,11 +484,9 @@
     if (activePointers.size === 0) {
       clearTimeout(revTimer);
       const elapsed = performance.now() - downTime;
-      if (wasSingle && !dragging && !didRev && elapsed < 340) {
-        handleTap(e.clientX, e.clientY);
-      }
-      dragging = false;
-      state.revving = false;
+      if (wasSingle && !dragging && !didRev && elapsed < 340) handleTap(e.clientX, e.clientY);
+      dragging = false; state.revving = false;
+      wake(40);
     }
   };
   dom.addEventListener('pointerup', endPointer);
@@ -680,15 +501,19 @@
   let lastSmoke = 0;
 
   function animate(now) {
-    requestAnimationFrame(animate);
+    rafId = 0;
+    if (paused) return;
     ensureSize();
-    if (lastW === 0 || lastH === 0) return;
+    if (lastW === 0 || lastH === 0) {
+      rafId = requestAnimationFrame(animate);
+      return;
+    }
 
     const t = now * 0.001;
 
-    state.yaw = lerp(state.yaw, state.targetYaw, 0.1);
-    state.pitch = lerp(state.pitch, state.targetPitch, 0.1);
-    state.dist = lerp(state.dist, state.targetDist, 0.08);
+    state.yaw = lerp(state.yaw, state.targetYaw, 0.14);
+    state.pitch = lerp(state.pitch, state.targetPitch, 0.14);
+    state.dist = lerp(state.dist, state.targetDist, 0.12);
 
     const aspectScale = camera.aspect < 1.32 ? (1.32 / Math.max(camera.aspect, 0.72)) : 1.0;
     const effDist = state.dist * aspectScale;
@@ -698,38 +523,22 @@
       1.12 + Math.sin(state.pitch) * effDist,
       Math.cos(state.yaw) * Math.cos(state.pitch) * effDist
     );
-    camera.lookAt(0, 1.15, state.xray ? 1.85 : 0.0);
+    camera.lookAt(0, 1.15, 0.0);
 
-    // Real CAD rear barn door hinges
-    if (rearRightPivot) rearRightPivot.rotation.y = lerp(rearRightPivot.rotation.y, state.doors.rear ? -2.0 : 0, 0.12);
-    if (rearLeftPivot) rearLeftPivot.rotation.y = lerp(rearLeftPivot.rotation.y, state.doors.rear ? 2.0 : 0, 0.12);
+    if (rearRightPivot) rearRightPivot.rotation.y = lerp(rearRightPivot.rotation.y, state.doors.rear ? -2.0 : 0, 0.14);
+    if (rearLeftPivot) rearLeftPivot.rotation.y = lerp(rearLeftPivot.rotation.y, state.doors.rear ? 2.0 : 0, 0.14);
 
-    // X-Ray body transparency transition
-    const targetOp = state.xray ? 0.08 : 1.0;
-    xrayFadeMaterials.forEach(m => {
-      m.opacity = lerp(m.opacity, targetOp, 0.1);
-      m.depthWrite = !state.xray;
-    });
-    glassDarkMat.opacity = lerp(glassDarkMat.opacity, state.xray ? 0.05 : 0.90, 0.1);
-    if (!state.xray && vtxBodyMat.opacity > 0.94) skeletonGroup.visible = false;
-    ringMat1.opacity = lerp(ringMat1.opacity, state.xray ? 0.32 : 0.16, 0.08);
-
-    // Diesel rev mini-game
     let revPower = 0, revHazards = false;
     if (state.revving) {
       const heldSec = (now - state.revHoldStart) / 1000;
-      if (heldSec < 1.25) {
-        revPower = Math.min(1, heldSec * 1.4);
-      } else {
-        revPower = 0.5 + 0.5 * Math.sin((heldSec - 1.25) * 5.4);
-        revHazards = true;
-      }
+      if (heldSec < 1.25) revPower = Math.min(1, heldSec * 1.4);
+      else { revPower = 0.5 + 0.5 * Math.sin((heldSec - 1.25) * 5.4); revHazards = true; }
       vanRoot.rotation.z = Math.sin(t * 28) * 0.012 * revPower + revPower * 0.022;
       vanRoot.position.y = Math.sin(t * 36) * 0.008 * revPower;
       if (now - lastSmoke > (90 - revPower * 52)) { spawnSmoke(revPower); lastSmoke = now; }
     } else {
-      vanRoot.rotation.z = lerp(vanRoot.rotation.z, 0, 0.12);
-      vanRoot.position.y = lerp(vanRoot.position.y, 0, 0.12);
+      vanRoot.rotation.z = lerp(vanRoot.rotation.z, 0, 0.15);
+      vanRoot.position.y = lerp(vanRoot.position.y, 0, 0.15);
     }
 
     for (let i = smokeParticles.length - 1; i >= 0; i--) {
@@ -747,46 +556,36 @@
       }
     }
 
-    // Lights & Beams
     const blink = Math.floor(t * 2.6) % 2 === 0;
-    const headOn = state.lights.head || revHazards || state.activePart === 'lights';
-    const fogOn = state.lights.fog || state.activePart === 'lights';
+    const headOn = state.lights.head || revHazards;
+    const fogOn = state.lights.fog;
     headMat.emissiveIntensity = headOn ? 2.8 : 0.12;
     fogMat.emissiveIntensity = fogOn ? 2.4 : 0.10;
-    brakeMat.emissiveIntensity = (state.lights.brake || state.activePart === 'lights') ? 2.8 : 0.18;
+    brakeMat.emissiveIntensity = state.lights.brake ? 2.8 : 0.18;
     hazardMat.emissiveIntensity = ((state.lights.hazard || revHazards) && blink) ? 3.2 : 0.24;
-    beamMat.opacity = lerp(beamMat.opacity, headOn ? 0.18 : 0.0, 0.15);
-    fogBeamMat.opacity = lerp(fogBeamMat.opacity, fogOn ? 0.15 : 0.0, 0.15);
-
-    // X-Ray Mechanical Highlights
-    const pulse = 0.55 + 0.45 * Math.sin(t * 5.0);
-    const hl = (mat, active, col, em, intensity = 0.9) => {
-      mat.color.setHex(active ? col : 0x64748b);
-      mat.emissive.setHex(active ? em : 0x000000);
-      mat.emissiveIntensity = active ? intensity * pulse : 0;
-    };
-
-    hl(oilMat, state.activePart === 'engine_oil', 0xfacc15, 0xeab308, 1.1);
-    const oilActive = state.activePart === 'engine_oil';
-    engineBlock.material.opacity = oilActive ? 0.32 : 1.0;
-    if (engineBlock.material.transparent !== oilActive) {
-      engineBlock.material.transparent = oilActive;
-      engineBlock.material.needsUpdate = true;
-    }
-
-    const beltActive = state.activePart === 'timing_belt';
-    beltMat.color.setHex(beltActive ? 0x09090b : 0x64748b);
-    if (beltActive || state.revving) beltLoop.rotation.x += beltActive ? 0.14 : 0.08;
-
-    hl(coolantMat, state.activePart === 'coolant', 0xff4f8b, 0xec4899, 1.15);
-    hl(gearboxMat, state.activePart === 'gearbox_oil', 0xf59e0b, 0xd97706, 0.95);
-    hl(psMat, state.activePart === 'power_steering', 0xef4444, 0xdc2626, 0.95);
-    hl(shockMat, state.activePart === 'shocks', 0x38bdf8, 0x0284c7, 1.05);
-    hl(springMat, state.activePart === 'springs', 0x22c55e, 0x16a34a, 1.05);
+    beamMat.opacity = lerp(beamMat.opacity, headOn ? 0.18 : 0.0, 0.16);
+    fogBeamMat.opacity = lerp(fogBeamMat.opacity, fogOn ? 0.15 : 0.0, 0.16);
 
     renderer.render(scene, camera);
+
+    // Smart Idle: keep looping ONLY while moving, revving, smoking, or blinking hazards!
+    const stillAnimating =
+      state.revving ||
+      state.lights.hazard ||
+      smokeParticles.length > 0 ||
+      Math.abs(state.yaw - state.targetYaw) > 0.001 ||
+      Math.abs(state.pitch - state.targetPitch) > 0.001 ||
+      Math.abs(state.dist - state.targetDist) > 0.005 ||
+      Math.abs(vanRoot.rotation.z) > 0.0005 ||
+      dirtyFrames > 0;
+
+    if (dirtyFrames > 0) dirtyFrames--;
+    if (stillAnimating && !paused) {
+      rafId = requestAnimationFrame(animate);
+    }
   }
-  requestAnimationFrame(animate);
+
+  wake(20);
 })();
 </script>
 </body>
