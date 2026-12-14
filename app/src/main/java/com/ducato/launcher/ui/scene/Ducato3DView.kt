@@ -3,22 +3,41 @@ package com.ducato.launcher.ui.scene
 import android.annotation.SuppressLint
 import android.graphics.Color
 import android.view.MotionEvent
+import android.view.View
+import android.webkit.ConsoleMessage
+import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 
 class Ducato3DController {
     internal var webView: WebView? = null
+    private val pendingScripts = mutableListOf<String>()
+    internal var pageLoaded: Boolean = false
 
     fun toggleDoor(door: String) = eval("window.DucatoAPI?.toggleDoor('$door')")
     fun toggleLight(light: String) = eval("window.DucatoAPI?.toggleLight('$light')")
     fun setXRayMode(enabled: Boolean) = eval("window.DucatoAPI?.setXRayMode($enabled)")
     fun highlightPart(partId: String) = eval("window.DucatoAPI?.highlightPart('$partId')")
+    fun resetCamera() = eval("window.DucatoAPI?.resetCamera?.()")
+
+    internal fun onPageReady() {
+        pageLoaded = true
+        val copy = pendingScripts.toList()
+        pendingScripts.clear()
+        copy.forEach { eval(it) }
+    }
 
     private fun eval(js: String) {
-        webView?.post { webView?.evaluateJavascript(js, null) }
+        val wv = webView ?: return
+        if (!pageLoaded) {
+            pendingScripts.add(js)
+            return
+        }
+        wv.post { wv.evaluateJavascript(js, null) }
     }
 }
 
@@ -33,27 +52,62 @@ fun Ducato3DView(
         factory = { ctx ->
             WebView(ctx).apply {
                 setBackgroundColor(Color.TRANSPARENT)
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                overScrollMode = View.OVER_SCROLL_NEVER
+                isVerticalScrollBarEnabled = false
+                isHorizontalScrollBarEnabled = false
+
                 settings.apply {
                     javaScriptEnabled = true
                     allowFileAccess = true
+                    @Suppress("DEPRECATION")
+                    allowFileAccessFromFileURLs = true
+                    @Suppress("DEPRECATION")
+                    allowUniversalAccessFromFileURLs = true
                     domStorageEnabled = true
+                    databaseEnabled = true
+                    useWideViewPort = true
+                    loadWithOverviewMode = true
                     cacheMode = WebSettings.LOAD_NO_CACHE
                 }
+
+                webChromeClient = object : WebChromeClient() {
+                    override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean = true
+                }
+
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        controller.onPageReady()
+                        view?.evaluateJavascript("window.DucatoAPI?.resize?.()", null)
+                    }
+                }
+
                 setOnTouchListener { v, event ->
-                    when (event.action) {
-                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_POINTER_DOWN ->
                             v.parent?.requestDisallowInterceptTouchEvent(true)
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
                             v.parent?.requestDisallowInterceptTouchEvent(false)
                     }
                     false
                 }
+
                 controller.webView = this
-                loadUrl("file:///android_asset/ducato3d/index.html")
+                controller.pageLoaded = false
+                post { loadUrl("file:///android_asset/ducato3d/index.html") }
+            }
+        },
+        update = { wv ->
+            wv.post {
+                if (controller.pageLoaded) {
+                    wv.evaluateJavascript("window.DucatoAPI?.resize?.()", null)
+                }
             }
         },
         onRelease = {
             controller.webView = null
+            controller.pageLoaded = false
             it.destroy()
         }
     )
