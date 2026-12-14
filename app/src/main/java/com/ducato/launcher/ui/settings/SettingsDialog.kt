@@ -178,6 +178,8 @@ fun SettingsDialog(
                 }
 
                 SettingsSectionCard("ОБНОВЛЕНИЯ ПО ВОЗДУХУ (OTA)") {
+                    val currentVer = remember { OtaUpdater.getInstalledVersion(context) }
+                    Text("Текущая версия: v$currentVer", fontSize = 11.sp, color = Color(0xFF94A3B8))
                     var repo by remember { mutableStateOf(settings.githubRepoForOta) }
                     OutlinedTextField(
                         value = repo,
@@ -197,7 +199,12 @@ fun SettingsDialog(
                                 otaStatus = "Проверяю релизы..."
                                 val info = OtaUpdater.checkLatestRelease(settings.githubRepoForOta)
                                 releaseInfo = info
-                                otaStatus = if (info != null) "Доступна версия ${info.versionName}" else "Релиз не найден"
+                                otaStatus = when {
+                                    info == null -> "Релиз не найден (проверьте GitHub Releases)"
+                                    info.versionName.removePrefix("v") == currentVer.removePrefix("v") ->
+                                        "Установлена актуальная версия (${info.versionName})"
+                                    else -> "Доступна версия ${info.versionName}"
+                                }
                             }
                         },
                         shape = RoundedCornerShape(12.dp),
@@ -211,6 +218,11 @@ fun SettingsDialog(
                     releaseInfo?.let { info ->
                         Button(
                             onClick = {
+                                if (!OtaUpdater.canInstallPackages(context)) {
+                                    otaStatus = "Разрешите установку APK и нажмите снова"
+                                    OtaUpdater.openInstallPermissionSettings(context)
+                                    return@Button
+                                }
                                 scope.launch {
                                     downloadProgress = 0
                                     runCatching {

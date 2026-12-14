@@ -6,7 +6,7 @@
 <style>
   html, body {
     margin: 0; padding: 0;
-    width: 100%; height: 100%;
+    width: 100vw; height: 100vh;
     overflow: hidden;
     background: transparent;
     touch-action: none;
@@ -15,8 +15,8 @@
   }
   canvas {
     display: block;
-    width: 100% !important;
-    height: 100% !important;
+    width: 100vw !important;
+    height: 100vh !important;
   }
   #fallback {
     display: none;
@@ -26,25 +26,68 @@
     justify-content: center;
     color: #94a3b8;
     font-family: -apple-system, Roboto, sans-serif;
-    font-size: 13px;
+    font-size: 12px;
     text-align: center;
     padding: 16px;
+  }
+  #toast {
+    position: fixed;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%) translateY(8px);
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(10, 15, 24, 0.78);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: #e2e8f0;
+    font-family: -apple-system, Roboto, sans-serif;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.3px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease, transform 0.22s ease;
+    white-space: nowrap;
+  }
+  #toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
   }
 </style>
 </head>
 <body>
 <div id="fallback"></div>
+<div id="toast"></div>
+<script>
+  window.onerror = function(msg, src, line) {
+    var fb = document.getElementById('fallback');
+    if (fb) {
+      fb.style.display = 'flex';
+      fb.textContent = '3D Error: ' + msg + ' (L' + line + ')';
+    }
+  };
+</script>
 <script src="three.min.js"></script>
 <script>
 (() => {
   const fb = document.getElementById('fallback');
+  const toastEl = document.getElementById('toast');
+  let toastTimer = null;
+
   function showFallback(msg) {
     fb.style.display = 'flex';
     fb.textContent = msg;
   }
 
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1400);
+  }
+
   if (typeof THREE === 'undefined') {
-    showFallback('3D engine unavailable (three.min.js not loaded)');
+    showFallback('3D engine unavailable (three.min.js)');
     return;
   }
 
@@ -101,7 +144,7 @@
   backFill.position.set(4, 3, -8);
   scene.add(backFill);
 
-  // Studio Floor Pedestal + Contact Shadow
+  // Studio Floor Pedestal + Soft Contact Shadow
   const floorGroup = new THREE.Group();
   scene.add(floorGroup);
 
@@ -154,6 +197,14 @@
   const bodyGroup = new THREE.Group();
   vanRoot.add(bodyGroup);
 
+  // Interactive tap targets for Raycaster
+  const tapTargets = [];
+  function markTap(mesh, actionType, actionKey) {
+    mesh.userData.tapAction = { type: actionType, key: actionKey };
+    tapTargets.push(mesh);
+    return mesh;
+  }
+
   const addBox = (parent, w, h, d, mat, x, y, z) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     m.position.set(x, y, z);
@@ -162,17 +213,16 @@
   };
 
   // --- Sculpted Fiat Ducato X290 L4H2 Body via Beveled ExtrudeGeometry ---
-  // Profile in (Z, Y) plane, then rotated so extrusion is along X (width ~1.96m)
   const sideShape = new THREE.Shape();
-  sideShape.moveTo(-2.90, 0.44);   // rear bottom
-  sideShape.lineTo(2.75, 0.44);    // front bottom behind bumper
-  sideShape.lineTo(2.96, 0.94);    // lower nose
-  sideShape.lineTo(2.88, 1.18);    // hood front edge
-  sideShape.lineTo(2.26, 1.38);    // base of windshield
-  sideShape.lineTo(1.74, 2.22);    // top of windshield
-  sideShape.quadraticCurveTo(1.52, 2.54, 1.05, 2.58); // smooth H2 roof transition
-  sideShape.lineTo(-2.72, 2.58);   // long H2 roof
-  sideShape.quadraticCurveTo(-2.90, 2.56, -2.92, 2.34); // rear upper corner
+  sideShape.moveTo(-2.90, 0.44);
+  sideShape.lineTo(2.75, 0.44);
+  sideShape.lineTo(2.96, 0.94);
+  sideShape.lineTo(2.88, 1.18);
+  sideShape.lineTo(2.26, 1.38);
+  sideShape.lineTo(1.74, 2.22);
+  sideShape.quadraticCurveTo(1.52, 2.54, 1.05, 2.58);
+  sideShape.lineTo(-2.72, 2.58);
+  sideShape.quadraticCurveTo(-2.90, 2.56, -2.92, 2.34);
   sideShape.lineTo(-2.90, 0.44);
 
   const bodyExtrude = new THREE.ExtrudeGeometry(sideShape, {
@@ -182,56 +232,39 @@
     bevelSize: 0.06,
     bevelSegments: 3
   });
-  bodyExtrude.center(); // center along X, Y, Z
-  // Rotate so shape's X (which was Z length) maps to +Z, shape's Y stays +Y, extrusion depth maps to X
+  bodyExtrude.center();
   bodyExtrude.rotateY(-Math.PI / 2);
   const mainShell = new THREE.Mesh(bodyExtrude, bodyMat);
-  // Compute alignment: original shape bounds Z=[-2.92, 2.96] -> center ~0.02, Y=[0.44, 2.58] -> center ~1.51
   mainShell.position.set(0, 1.51, 0.02);
   bodyGroup.add(mainShell);
 
-  // Subtle roof contour ribs
-  [-0.55, 0, 0.55].forEach(x => {
-    addBox(bodyGroup, 0.07, 0.03, 3.8, bodyMat, x, 2.63, -0.78);
-  });
+  [-0.55, 0, 0.55].forEach(x => addBox(bodyGroup, 0.07, 0.03, 3.8, bodyMat, x, 2.63, -0.78));
 
-  // Roof Antenna (centered above windshield, angled back — matches photo)
   const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.013, 0.46, 6), blackBumperMat);
   antenna.position.set(0, 2.62, 1.78);
   antenna.rotation.x = -0.32;
   bodyGroup.add(antenna);
 
-  // Large Sloped Windshield + Black Surround + Twin Wipers
   const windshield = addBox(bodyGroup, 1.78, 0.96, 0.06, glassMat, 0, 1.82, 2.04);
   windshield.rotation.x = -0.54;
-  // Wiper cowl trim
   addBox(bodyGroup, 1.78, 0.08, 0.16, blackBumperMat, 0, 1.38, 2.34);
-  // Twin wiper blades
   const w1 = addBox(bodyGroup, 0.68, 0.022, 0.025, blackBumperMat, -0.34, 1.44, 2.36);
   w1.rotation.z = 0.06;
   const w2 = addBox(bodyGroup, 0.68, 0.022, 0.025, blackBumperMat, 0.34, 1.44, 2.36);
   w2.rotation.z = 0.06;
 
-  // --- Sculpted Black Matte Front Bumper (X290 rising outer cheeks) ---
-  // Main lower bumper bar
+  // Front Bumper + Rising Cheeks + Grille + Emblem + EU Plate
   addBox(bodyGroup, 2.02, 0.44, 0.44, blackBumperMat, 0, 0.58, 2.90);
-  // Rising black bumper corners right under the swept headlights (signature X290 look in photo!)
   [-1, 1].forEach(side => {
     const cheek = addBox(bodyGroup, 0.44, 0.44, 0.48, blackBumperMat, side * 0.80, 0.84, 2.78);
     cheek.rotation.y = side * -0.14;
   });
-  // Lower bumper air intake recess
   addBox(bodyGroup, 1.18, 0.18, 0.08, darkChromeMat, 0, 0.48, 3.10);
 
-  // --- Wide X290 Black Slatted Grille + Horizontal Chrome Bar + Round Emblem ---
-  addBox(bodyGroup, 1.38, 0.34, 0.12, blackBumperMat, 0, 0.92, 3.04);
-  // Horizontal grille slats
-  [-0.08, 0.0, 0.08].forEach(dy => {
-    addBox(bodyGroup, 1.30, 0.018, 0.14, darkChromeMat, 0, 0.92 + dy, 3.05);
-  });
-  // Subtle chrome upper grille accent bar
+  const grille = addBox(bodyGroup, 1.38, 0.34, 0.12, blackBumperMat, 0, 0.92, 3.04);
+  markTap(grille, 'door', 'hood'); // tapping grille/front also opens hood conveniently
+  [-0.08, 0.0, 0.08].forEach(dy => addBox(bodyGroup, 1.30, 0.018, 0.14, darkChromeMat, 0, 0.92 + dy, 3.05));
   addBox(bodyGroup, 1.34, 0.022, 0.14, chromeMat, 0, 1.08, 3.04);
-  // Round Emblem (black inner disc + chrome ring — exact match to photo!)
   const emblemDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.03, 24), blackBumperMat);
   emblemDisc.rotation.x = Math.PI / 2;
   emblemDisc.position.set(0, 0.94, 3.10);
@@ -240,89 +273,77 @@
   emblemRing.position.set(0, 0.94, 3.12);
   bodyGroup.add(emblemRing);
 
-  // EU Front License Plate (Czech blue strip on left)
   addBox(bodyGroup, 0.54, 0.12, 0.03, bodyMat, 0, 0.56, 3.14);
   addBox(bodyGroup, 0.065, 0.12, 0.034, plateBlueMat, -0.238, 0.56, 3.14);
 
-  // Rear Black Matte Bumper
+  // Rear Black Bumper
   addBox(bodyGroup, 2.02, 0.34, 0.26, blackBumperMat, 0, 0.52, -2.94);
 
-  // Chunky Black Wheel Arch Flares + Lower Black Side Cladding
+  // Wheel Arch Flares + Sill Trim
   [[-0.99, 0.58, 2.02], [0.99, 0.58, 2.02], [-0.99, 0.58, -1.96], [0.99, 0.58, -1.96]].forEach(([x, y, z]) => {
     const arch = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.06, 10, 22, Math.PI), blackBumperMat);
     arch.rotation.y = Math.PI / 2;
     arch.position.set(x, y - 0.19, z);
     bodyGroup.add(arch);
   });
-  // Lower black side sill trim between wheels
-  [-0.99, 0.99].forEach(x => {
-    addBox(bodyGroup, 0.05, 0.10, 3.12, blackBumperMat, x, 0.44, 0.03);
-  });
+  [-0.99, 0.99].forEach(x => addBox(bodyGroup, 0.05, 0.10, 3.12, blackBumperMat, x, 0.44, 0.03));
 
-  // --- Distinctive Black Upper Side Window/Panel Band + Sliding Rail (from photo!) ---
-  // Left side continuous black band
+  // Black Upper Side Bands + Sliding Rail
   addBox(bodyGroup, 0.03, 0.72, 3.72, blackSidePanelMat, -1.005, 1.72, -0.82);
-  // Right side rear quarter black panel + sliding door rail underneath
   addBox(bodyGroup, 0.03, 0.72, 2.18, blackSidePanelMat, 1.005, 1.72, -1.58);
   addBox(bodyGroup, 0.045, 0.048, 1.92, blackBumperMat, 1.01, 1.28, -1.46);
 
-  // Orange Side Marker Lights (low on white body, exact placement from photo)
+  // Orange Side Marker Lights
   [-1.005, 1.005].forEach(x => {
     [1.10, -0.55, -2.52].forEach(z => addBox(bodyGroup, 0.025, 0.048, 0.12, sideMarkerMat, x, 0.58, z));
   });
 
-  // --- Movable Hood ---
+  // --- Movable Hood (Tappable!) ---
   const hoodPivot = new THREE.Group();
   hoodPivot.position.set(0, 1.36, 2.28);
   bodyGroup.add(hoodPivot);
-  const hoodMesh = addBox(hoodPivot, 1.82, 0.10, 0.72, bodyMat, 0, -0.06, 0.34);
+  const hoodMesh = markTap(addBox(hoodPivot, 1.84, 0.14, 0.78, bodyMat, 0, -0.05, 0.36), 'door', 'hood');
   hoodMesh.rotation.x = 0.28;
 
-  // --- Front Doors + Chunky Dual-Arm Commercial Mirrors + Vertical Black Handles ---
-  const makeFrontDoor = (side) => {
+  // --- Front Doors (Tappable!) + Mirrors (Tap mirror -> Hazard) ---
+  const makeFrontDoor = (side, key) => {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.98, 1.14, 2.26);
     bodyGroup.add(pivot);
-    // Door panel
-    addBox(pivot, 0.07, 1.34, 1.08, bodyMat, 0, 0, -0.54);
-    // Door window (sloping front edge)
-    addBox(pivot, 0.085, 0.64, 0.86, glassMat, side * 0.01, 0.34, -0.56);
-    // Vertical black handle near B-pillar (matches photo)
-    addBox(pivot, 0.05, 0.20, 0.055, blackBumperMat, side * 0.045, 0.0, -0.96);
-    // Dual mirror arms
+    markTap(addBox(pivot, 0.09, 1.34, 1.08, bodyMat, 0, 0, -0.54), 'door', key);
+    markTap(addBox(pivot, 0.10, 0.64, 0.86, glassMat, side * 0.01, 0.34, -0.56), 'door', key);
+    markTap(addBox(pivot, 0.06, 0.20, 0.06, blackBumperMat, side * 0.045, 0.0, -0.96), 'door', key);
     addBox(pivot, 0.24, 0.042, 0.045, blackBumperMat, side * 0.13, 0.28, -0.22);
     addBox(pivot, 0.24, 0.042, 0.045, blackBumperMat, side * 0.13, 0.06, -0.22);
-    // Tall commercial mirror housing + amber repeater
-    addBox(pivot, 0.13, 0.36, 0.16, blackBumperMat, side * 0.25, 0.17, -0.22);
-    addBox(pivot, 0.135, 0.035, 0.08, sideMarkerMat, side * 0.25, 0.17, -0.17);
+    markTap(addBox(pivot, 0.15, 0.36, 0.18, blackBumperMat, side * 0.25, 0.17, -0.22), 'light', 'hazard');
+    markTap(addBox(pivot, 0.155, 0.04, 0.09, sideMarkerMat, side * 0.25, 0.17, -0.17), 'light', 'hazard');
     return pivot;
   };
-  const leftDoorPivot = makeFrontDoor(-1);
-  const rightDoorPivot = makeFrontDoor(1);
+  const leftDoorPivot = makeFrontDoor(-1, 'left');
+  const rightDoorPivot = makeFrontDoor(1, 'right');
 
-  // --- Sliding Side Door (with matching black upper panel + vertical handle right next to front door!) ---
+  // --- Sliding Side Door (Tappable!) ---
   const slidingDoor = new THREE.Group();
   slidingDoor.position.set(0.995, 1.38, 0.42);
   bodyGroup.add(slidingDoor);
-  addBox(slidingDoor, 0.065, 1.82, 1.38, bodyMat, 0, 0, 0);
-  addBox(slidingDoor, 0.078, 0.72, 1.34, blackSidePanelMat, 0.012, 0.34, 0);
-  // Vertical handle right beside the front door handle (exact twin-handle look from photo!)
-  addBox(slidingDoor, 0.05, 0.20, 0.055, blackBumperMat, 0.045, -0.24, 0.56);
+  markTap(addBox(slidingDoor, 0.08, 1.82, 1.38, bodyMat, 0, 0, 0), 'door', 'sliding');
+  markTap(addBox(slidingDoor, 0.09, 0.72, 1.34, blackSidePanelMat, 0.012, 0.34, 0), 'door', 'sliding');
+  markTap(addBox(slidingDoor, 0.06, 0.20, 0.06, blackBumperMat, 0.045, -0.24, 0.56), 'door', 'sliding');
 
-  // --- Rear Barn Doors ---
+  // --- Rear Barn Doors (Tappable!) ---
   const rearLeftPivot = new THREE.Group();
   rearLeftPivot.position.set(-0.97, 1.48, -2.92);
   bodyGroup.add(rearLeftPivot);
-  addBox(rearLeftPivot, 0.95, 1.94, 0.08, bodyMat, 0.475, 0, 0);
-  addBox(rearLeftPivot, 0.82, 0.68, 0.09, blackSidePanelMat, 0.475, 0.36, -0.01);
+  markTap(addBox(rearLeftPivot, 0.95, 1.94, 0.10, bodyMat, 0.475, 0, 0), 'door', 'rear');
+  markTap(addBox(rearLeftPivot, 0.82, 0.68, 0.11, blackSidePanelMat, 0.475, 0.36, -0.01), 'door', 'rear');
 
   const rearRightPivot = new THREE.Group();
   rearRightPivot.position.set(0.97, 1.48, -2.92);
   bodyGroup.add(rearRightPivot);
-  addBox(rearRightPivot, 0.95, 1.94, 0.08, bodyMat, -0.475, 0, 0);
-  addBox(rearRightPivot, 0.82, 0.68, 0.09, blackSidePanelMat, -0.475, 0.36, -0.01);
+  markTap(addBox(rearRightPivot, 0.95, 1.94, 0.10, bodyMat, -0.475, 0, 0), 'door', 'rear');
+  markTap(addBox(rearRightPivot, 0.82, 0.68, 0.11, blackSidePanelMat, -0.475, 0.36, -0.01), 'door', 'rear');
 
-  // --- Swept-Back X290 Headlights (Chrome/White Inner + Amber Turn Signal Corner) & Taillights ---
+  // --- Lights (All Tappable!) ---
   const makeLightMat = (hex) => new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.12, roughness: 0.12 });
   const headMat = makeLightMat(0xf8fafc);
   const fogMat = makeLightMat(0xfef08a);
@@ -337,26 +358,22 @@
   });
 
   [-1, 1].forEach(side => {
-    // Swept-back X290 headlight housing
-    const hl = addBox(bodyGroup, 0.44, 0.17, 0.22, headMat, side * 0.72, 1.18, 2.86);
+    const hl = markTap(addBox(bodyGroup, 0.46, 0.20, 0.26, headMat, side * 0.72, 1.18, 2.86), 'light', 'head');
     hl.rotation.y = side * -0.34;
     hl.rotation.z = side * 0.12;
-    // Outer amber turn-signal corner (very visible in photo!)
-    const turn = addBox(bodyGroup, 0.16, 0.15, 0.18, hazardMat, side * 0.90, 1.21, 2.75);
+
+    const turn = markTap(addBox(bodyGroup, 0.18, 0.18, 0.20, hazardMat, side * 0.90, 1.21, 2.75), 'light', 'hazard');
     turn.rotation.y = side * -0.45;
     turn.rotation.z = side * 0.14;
 
-    // Recessed round fog light in lower black bumper
-    const fog = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.08, 16), fogMat);
+    const fog = markTap(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.10, 16), fogMat), 'light', 'fog');
     fog.rotation.x = Math.PI / 2;
     fog.position.set(side * 0.80, 0.54, 3.08);
     bodyGroup.add(fog);
 
-    // Tall rear taillights + rear turn signal
-    addBox(bodyGroup, 0.15, 0.64, 0.10, brakeMat, side * 0.93, 1.14, -2.93);
-    addBox(bodyGroup, 0.15, 0.16, 0.11, hazardMat, side * 0.93, 0.75, -2.93);
+    markTap(addBox(bodyGroup, 0.18, 0.66, 0.14, brakeMat, side * 0.93, 1.14, -2.93), 'light', 'brake');
+    markTap(addBox(bodyGroup, 0.18, 0.18, 0.14, hazardMat, side * 0.93, 0.75, -2.93), 'light', 'hazard');
 
-    // Volumetric headlight cones
     const cone = new THREE.Mesh(new THREE.ConeGeometry(0.68, 2.5, 16, 1, true), beamMat);
     cone.rotation.x = -Math.PI / 2 - 0.12;
     cone.position.set(side * 0.72, 0.95, 4.18);
@@ -374,7 +391,7 @@
   exhaustMesh.position.set(-0.72, 0.36, -2.82);
   vanRoot.add(exhaustMesh);
 
-  // --- Mechanical Skeleton + Black Steel Wheels with Silver Center Caps (exact match to photo!) ---
+  // --- Mechanical Skeleton + Black Steel Wheels with Silver Caps ---
   const skeletonGroup = new THREE.Group();
   vanRoot.add(skeletonGroup);
 
@@ -465,9 +482,29 @@
     revving: false, revHoldStart: 0
   };
 
+  const doorLabels = {
+    hood: 'Капот',
+    left: 'Левая дверь',
+    right: 'Правая дверь',
+    sliding: 'Сдвижная дверь',
+    rear: 'Задние двери'
+  };
+  const lightLabels = {
+    head: 'Фары',
+    fog: 'ПТФ',
+    brake: 'Стоп-сигналы',
+    hazard: 'Аварийка'
+  };
+
   window.DucatoAPI = {
-    toggleDoor(name) { state.doors[name] = !state.doors[name]; },
-    toggleLight(name) { state.lights[name] = !state.lights[name]; },
+    toggleDoor(name) {
+      state.doors[name] = !state.doors[name];
+      if (doorLabels[name]) showToast(doorLabels[name] + (state.doors[name] ? ' • откр.' : ' • закр.'));
+    },
+    toggleLight(name) {
+      state.lights[name] = !state.lights[name];
+      if (lightLabels[name]) showToast(lightLabels[name] + (state.lights[name] ? ' • вкл.' : ' • выкл.'));
+    },
     resetCamera() {
       state.targetYaw = 0.68; state.targetPitch = 0.22; state.targetDist = 8.4;
     },
@@ -493,24 +530,57 @@
     }
   };
 
-  // Touch / Pointer Orbit + Pinch Zoom + Diesel Rev Mini-Game
+  // --- Direct Tap Raycasting + Orbit + Pinch Zoom + Long-Press Diesel Rev ---
+  const raycaster = new THREE.Raycaster();
+  const pointerNdc = new THREE.Vector2();
   const activePointers = new Map();
-  let dragging = false, startX = 0, startY = 0, lastX = 0, lastY = 0, revTimer = null, pinchStartDist = 0, pinchStartCamDist = 8.4;
+  let dragging = false, didRev = false;
+  let startX = 0, startY = 0, lastX = 0, lastY = 0, downTime = 0, lastTapTime = 0;
+  let revTimer = null, pinchStartDist = 0, pinchStartCamDist = 8.4;
   const dom = renderer.domElement;
+
+  function handleTap(clientX, clientY) {
+    if (state.xray) return;
+    const rect = dom.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointerNdc, camera);
+    const hits = raycaster.intersectObjects(tapTargets, false);
+    if (hits.length > 0) {
+      const act = hits[0].object.userData.tapAction;
+      if (act) {
+        if (act.type === 'door') window.DucatoAPI.toggleDoor(act.key);
+        else if (act.type === 'light') window.DucatoAPI.toggleLight(act.key);
+      }
+    } else {
+      const now = performance.now();
+      if (now - lastTapTime < 340) {
+        window.DucatoAPI.resetCamera();
+        showToast('Камера сброшена');
+        lastTapTime = 0;
+      } else {
+        lastTapTime = now;
+      }
+    }
+  }
 
   dom.addEventListener('pointerdown', (e) => {
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (activePointers.size === 1) {
       dragging = false;
+      didRev = false;
+      downTime = performance.now();
       startX = lastX = e.clientX;
       startY = lastY = e.clientY;
       clearTimeout(revTimer);
       revTimer = setTimeout(() => {
         if (activePointers.size === 1 && !dragging) {
           state.revving = true;
+          didRev = true;
           state.revHoldStart = performance.now();
         }
-      }, 320);
+      }, 360);
     } else if (activePointers.size === 2) {
       clearTimeout(revTimer);
       state.revving = false;
@@ -549,10 +619,15 @@
   });
 
   const endPointer = (e) => {
+    const wasSingle = activePointers.size === 1;
     activePointers.delete(e.pointerId);
     if (activePointers.size === 0) {
-      dragging = false;
       clearTimeout(revTimer);
+      const elapsed = performance.now() - downTime;
+      if (wasSingle && !dragging && !didRev && elapsed < 340) {
+        handleTap(e.clientX, e.clientY);
+      }
+      dragging = false;
       state.revving = false;
     }
   };

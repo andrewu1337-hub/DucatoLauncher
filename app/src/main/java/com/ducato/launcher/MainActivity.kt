@@ -225,10 +225,6 @@ class MainActivity : ComponentActivity() {
         var showSortMenu by remember { mutableStateOf(false) }
         var editingTile by remember { mutableStateOf<MetroTile?>(null) }
 
-        // Track active door & light states for Tesla/Rivian glowing pills
-        var activeDoors by remember { mutableStateOf(setOf<String>()) }
-        var activeLights by remember { mutableStateOf(setOf<String>()) }
-
         // Live automotive clock
         var timeText by remember { mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
         LaunchedEffect(Unit) {
@@ -369,19 +365,13 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // Top-Right: Frosted Circular Action Buttons (X-Ray Diagnostics, Reset View, Settings)
+                    // Top-Right: Minimalist Frosted Circular Action Buttons (X-Ray Diagnostics + Settings)
                     Row(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(end = 14.dp, top = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        GlassCircleButton(
-                            icon = Icons.Default.CenterFocusStrong,
-                            contentDescription = "Сброс камеры",
-                            active = false,
-                            onClick = { sceneController.resetCamera() }
-                        )
                         GlassCircleButton(
                             icon = Icons.Default.Build,
                             contentDescription = "ТО и X-Ray скелет",
@@ -399,37 +389,6 @@ class MainActivity : ComponentActivity() {
                             active = false,
                             onClick = { showSettings = true }
                         )
-                    }
-
-                    // Bottom of 3D Stage: Tesla-style Floating Vehicle Controls Bar
-                    if (!xrayMode) {
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            fun toggleDoor(key: String) {
-                                activeDoors = if (key in activeDoors) activeDoors - key else activeDoors + key
-                                sceneController.toggleDoor(key)
-                            }
-                            fun toggleLight(key: String) {
-                                activeLights = if (key in activeLights) activeLights - key else activeLights + key
-                                sceneController.toggleLight(key)
-                            }
-
-                            VehicleControlPill("Капот", Icons.Default.DirectionsCar, "hood" in activeDoors, Color(0xFF38BDF8)) { toggleDoor("hood") }
-                            VehicleControlPill("Лев.", Icons.Default.SensorDoor, "left" in activeDoors, Color(0xFF38BDF8)) { toggleDoor("left") }
-                            VehicleControlPill("Прав.", Icons.Default.SensorDoor, "right" in activeDoors, Color(0xFF38BDF8)) { toggleDoor("right") }
-                            VehicleControlPill("Сдвиж.", Icons.Default.MeetingRoom, "sliding" in activeDoors, Color(0xFF38BDF8)) { toggleDoor("sliding") }
-                            VehicleControlPill("Задн.", Icons.Default.DoorSliding, "rear" in activeDoors, Color(0xFF38BDF8)) { toggleDoor("rear") }
-                            VehicleControlPill("Фары", Icons.Default.LightMode, "head" in activeLights, Color(0xFFF59E0B)) { toggleLight("head") }
-                            VehicleControlPill("ПТФ", Icons.Default.WbSunny, "fog" in activeLights, Color(0xFFFACC15)) { toggleLight("fog") }
-                            VehicleControlPill("Стоп", Icons.Default.StopCircle, "brake" in activeLights, Color(0xFFEF4444)) { toggleLight("brake") }
-                            VehicleControlPill("Аварийка", Icons.Default.WarningAmber, "hazard" in activeLights, Color(0xFFF97316)) { toggleLight("hazard") }
-                        }
                     }
                 }
 
@@ -701,44 +660,6 @@ private fun GlassCircleButton(
             contentDescription = contentDescription,
             tint = if (active) Color(0xFF070A10) else Color(0xFFE2E8F0),
             modifier = Modifier.size(19.dp)
-        )
-    }
-}
-
-@Composable
-private fun VehicleControlPill(
-    text: String,
-    icon: ImageVector,
-    active: Boolean,
-    activeColor: Color,
-    onClick: () -> Unit
-) {
-    val shape = RoundedCornerShape(14.dp)
-    Row(
-        modifier = Modifier
-            .clip(shape)
-            .background(if (active) activeColor.copy(alpha = 0.22f) else Color(0xC20C111B))
-            .border(
-                width = 1.dp,
-                color = if (active) activeColor.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.11f),
-                shape = shape
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (active) activeColor else Color(0xFF94A3B8),
-            modifier = Modifier.size(14.dp)
-        )
-        Text(
-            text = text,
-            color = if (active) Color.White else Color(0xFFCBD5E1),
-            fontSize = 11.sp,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
         )
     }
 }

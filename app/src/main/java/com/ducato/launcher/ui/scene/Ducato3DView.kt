@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.graphics.Color
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -51,8 +52,11 @@ fun Ducato3DView(
         modifier = modifier,
         factory = { ctx ->
             WebView(ctx).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
                 setBackgroundColor(Color.TRANSPARENT)
-                setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 overScrollMode = View.OVER_SCROLL_NEVER
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
@@ -65,9 +69,6 @@ fun Ducato3DView(
                     @Suppress("DEPRECATION")
                     allowUniversalAccessFromFileURLs = true
                     domStorageEnabled = true
-                    databaseEnabled = true
-                    useWideViewPort = true
-                    loadWithOverviewMode = true
                     cacheMode = WebSettings.LOAD_NO_CACHE
                 }
 
@@ -95,7 +96,7 @@ fun Ducato3DView(
 
                 controller.webView = this
                 controller.pageLoaded = false
-                post { loadUrl("file:///android_asset/ducato3d/index.html") }
+                loadUrl("file:///android_asset/ducato3d/index.html")
             }
         },
         update = { wv ->

@@ -2,6 +2,9 @@ package com.ducato.launcher.updater
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -13,14 +16,40 @@ import java.net.URL
 data class ReleaseInfo(val versionName: String, val apkUrl: String, val notes: String)
 
 object OtaUpdater {
+    fun getInstalledVersion(context: Context): String {
+        return runCatching {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            info.versionName ?: "1.0.0"
+        }.getOrDefault("1.0.0")
+    }
+
+    fun canInstallPackages(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    fun openInstallPermissionSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+    }
+
     suspend fun checkLatestRelease(githubRepo: String): ReleaseInfo? = withContext(Dispatchers.IO) {
         runCatching {
-            val url = URL("https://api.github.com/repos/$githubRepo/releases/latest")
+            val cleanRepo = githubRepo.trim().removePrefix("https://github.com/").trim('/')
+            val url = URL("https://api.github.com/repos/$cleanRepo/releases/latest")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "DucatoLauncher")
-                connectTimeout = 7000
-                readTimeout = 7000
+                connectTimeout = 8000
+                readTimeout = 8000
             }
             try {
                 if (conn.responseCode !in 200..299) return@runCatching null
@@ -51,8 +80,8 @@ object OtaUpdater {
         val target = File(context.cacheDir, "ducato_launcher_update.apk")
         val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
             setRequestProperty("User-Agent", "DucatoLauncher")
-            connectTimeout = 10000
-            readTimeout = 20000
+            connectTimeout = 12000
+            readTimeout = 30000
             instanceFollowRedirects = true
         }
         try {
@@ -80,6 +109,7 @@ object OtaUpdater {
         } finally {
             conn.disconnect()
         }
+
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", target)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
