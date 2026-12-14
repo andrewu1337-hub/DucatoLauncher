@@ -32,6 +32,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Prepare consistent JKS signing keystore
+        run: |
+          ALIAS=$(keytool -list -keystore app/ducato-signing.p12 -storetype PKCS12 -storepass ducato2015 | grep -i PrivateKeyEntry | head -n1 | cut -d',' -f1)
+          echo "Detected PKCS12 alias: $ALIAS"
+          keytool -importkeystore \
+            -srckeystore app/ducato-signing.p12 -srcstoretype PKCS12 -srcstorepass ducato2015 -srcalias "$ALIAS" \
+            -destkeystore app/ducato-release.jks -deststoretype JKS -deststorepass ducato2015 -destalias ducato -destkeypass ducato2015 -noprompt
+
       - name: Build Release-Optimized APK
         run: gradle assembleRelease
 

@@ -12,8 +12,8 @@ android {
         applicationId = "com.ducato.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "3.0.2"
+        versionCode = 9
+        versionName = "3.0.3"
     }
 
     lint {
@@ -23,8 +23,7 @@ android {
 
     signingConfigs {
         create("ducato") {
-            storeFile = file("ducato-signing.p12")
-            storeType = "PKCS12"
+            storeFile = file("ducato-release.jks")
             storePassword = "ducato2015"
             keyAlias = "ducato"
             keyPassword = "ducato2015"
