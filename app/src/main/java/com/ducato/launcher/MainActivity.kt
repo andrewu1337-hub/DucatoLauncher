@@ -4,8 +4,6 @@ import android.Manifest
 import android.app.Activity
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
-import android.bluetooth.BluetoothManager
-import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Build
@@ -16,14 +14,21 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,16 +49,19 @@ import com.ducato.launcher.model.*
 import com.ducato.launcher.obd.ObdBluetoothManager
 import com.ducato.launcher.ui.scene.Ducato3DController
 import com.ducato.launcher.ui.scene.Ducato3DView
-import com.ducato.launcher.ui.scene.DucatoHeroPhotoView
+import com.ducato.launcher.ui.scene.DucatoSemi3DView
 import com.ducato.launcher.ui.service.BmwServiceScreen
 import com.ducato.launcher.ui.settings.RivianSettingsScreen
-import com.ducato.launcher.ui.tiles.LumiaTileGrid
+import com.ducato.launcher.ui.tiles.FloatingHomeWidgetCard
+import com.ducato.launcher.ui.tiles.FrostedAppWidgetDeck
+import com.ducato.launcher.ui.tiles.LiquidGlassDock
 import com.ducato.launcher.ui.tiles.TileEditorDialog
 import com.ducato.launcher.ui.wallpapers.MinimalWallpaperCanvas
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -81,7 +89,20 @@ class MainActivity : ComponentActivity() {
     private val pickWallpaperLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            updateSettings(settingsState.value.copy(wallpaperStyle = WallpaperStyle.CUSTOM_IMAGE, customWallpaperUri = uri.toString()))
+            // Copy picked photo into private app storage so Android 14-16 never revokes wallpaper access!
+            lifecycleScope.launch {
+                val savedUri = withContext(Dispatchers.IO) {
+                    runCatching {
+                        filesDir.listFiles { f -> f.name.startsWith("custom_wallpaper_") }?.forEach { it.delete() }
+                        val dest = File(filesDir, "custom_wallpaper_${System.currentTimeMillis()}.jpg")
+                        contentResolver.openInputStream(uri)?.use { input ->
+                            dest.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        if (dest.exists() && dest.length() > 100L) android.net.Uri.fromFile(dest).toString() else uri.toString()
+                    }.getOrDefault(uri.toString())
+                }
+                updateSettings(settingsState.value.copy(wallpaperStyle = WallpaperStyle.CUSTOM_IMAGE, customWallpaperUri = savedUri))
+            }
         }
     }
 
@@ -135,11 +156,8 @@ class MainActivity : ComponentActivity() {
 
         settingsState.value = repo.loadSettings()
         serviceState.value = repo.loadServiceRecords()
-        // Load existing saved tiles immediately (non-blocking)
         tilesState.value = repo.loadTiles(emptyList())
         restartObdIfNeeded()
-
-        // Load installed apps + pre-decoded bitmaps off the UI thread -> 0ms startup lag!
         refreshInstalledAppsAsync()
 
         setContent {
@@ -147,7 +165,7 @@ class MainActivity : ComponentActivity() {
                 colorScheme = darkColorScheme(
                     primary = Color(0xFFE8A838),
                     secondary = Color(0xFF34D399),
-                    background = Color(0xFF0B0D10),
+                    background = Color(0xFF0A0D12),
                     surface = Color(0xFF14181F)
                 )
             ) {
@@ -209,7 +227,7 @@ class MainActivity : ComponentActivity() {
             obdManager.stop()
             return
         }
-        val bm = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager ?: return
+        val bm = getSystemService(android.content.Context.BLUETOOTH_SERVICE) as? android.bluetooth.BluetoothManager ?: return
         obdManager.startPolling(bm.adapter, mac, { settingsState.value.activeObdPids }, lifecycleScope)
     }
 
@@ -227,6 +245,13 @@ class MainActivity : ComponentActivity() {
         updateTiles(tilesState.value + tile)
     }
 
+    private fun launchPackage(packageName: String) {
+        runCatching {
+            packageManager.getLaunchIntentForPackage(packageName)?.let { startActivity(it) }
+        }
+    }
+
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun LauncherScreen() {
         val settings by settingsState
@@ -242,24 +267,60 @@ class MainActivity : ComponentActivity() {
         val sceneController = remember { Ducato3DController() }
 
         var activeScreen by remember { mutableStateOf(ActiveScreen.HOME) }
+        var showAppDeck by remember { mutableStateOf(false) }
         var editingTile by remember { mutableStateOf<MetroTile?>(null) }
 
+        // Synchronized live vehicle states shared between Floating Control Capsule, 3D WebGL & Semi-3D Studio
+        var engineRunning by remember { mutableStateOf(false) }
+        var headlightsOn by remember { mutableStateOf(false) }
+        var fogLightsOn by remember { mutableStateOf(false) }
+        var hazardsOn by remember { mutableStateOf(false) }
+        var rearDoorsOpen by remember { mutableStateOf(false) }
+
         BackHandler(enabled = true) {
-            if (activeScreen != ActiveScreen.HOME) {
-                activeScreen = ActiveScreen.HOME
+            when {
+                showAppDeck -> showAppDeck = false
+                activeScreen != ActiveScreen.HOME -> activeScreen = ActiveScreen.HOME
             }
         }
 
         var timeText by remember { mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
+        var dateText by remember { mutableStateOf(SimpleDateFormat("EEE, d MMM", Locale("ru")).format(Date()).uppercase()) }
         LaunchedEffect(Unit) {
-            val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+            val tFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+            val dFmt = SimpleDateFormat("EEE, d MMM", Locale("ru"))
             while (true) {
-                timeText = fmt.format(Date())
+                val now = Date()
+                timeText = tFmt.format(now)
+                dateText = dFmt.format(now).uppercase()
                 delay(15_000L)
             }
         }
 
-        // Instant zero-lag screen switching (WebGL pauses immediately when leaving HOME!)
+        val pinInstalledApp: (InstalledApp) -> Unit = { app ->
+            if (rawTiles.none { !it.isWidget && it.packageName == app.packageName }) {
+                val newTile = MetroTile(
+                    id = UUID.randomUUID().toString(),
+                    packageName = app.packageName,
+                    customLabel = app.label,
+                    size = TileSize.MEDIUM,
+                    colorHex = 0xFFE8A838L,
+                    orderIndex = rawTiles.size
+                )
+                updateTiles(rawTiles + newTile)
+            }
+        }
+
+        val openWidgetPicker: () -> Unit = {
+            runCatching {
+                val id = appWidgetHost.allocateAppWidgetId()
+                val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_PICK).apply {
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                }
+                pickWidgetLauncher.launch(intent)
+            }
+        }
+
         when (activeScreen) {
             ActiveScreen.SERVICE -> {
                 BmwServiceScreen(
@@ -280,27 +341,9 @@ class MainActivity : ComponentActivity() {
                     settings = settings,
                     installedApps = apps,
                     onUpdateSettings = ::updateSettings,
-                    onAddApp = { app ->
-                        val newTile = MetroTile(
-                            id = UUID.randomUUID().toString(),
-                            packageName = app.packageName,
-                            customLabel = app.label,
-                            size = TileSize.MEDIUM,
-                            colorHex = 0xFFE8A838L,
-                            orderIndex = rawTiles.size
-                        )
-                        updateTiles(rawTiles + newTile)
-                    },
+                    onAddApp = pinInstalledApp,
                     onRefreshApps = ::refreshInstalledAppsAsync,
-                    onAddWidget = {
-                        runCatching {
-                            val id = appWidgetHost.allocateAppWidgetId()
-                            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_PICK).apply {
-                                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                            }
-                            pickWidgetLauncher.launch(intent)
-                        }
-                    },
+                    onAddWidget = openWidgetPicker,
                     onPickWallpaperImage = { pickWallpaperLauncher.launch(arrayOf("image/*")) },
                     onRequestBtPermission = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -312,149 +355,292 @@ class MainActivity : ComponentActivity() {
             }
 
             ActiveScreen.HOME -> {
-                Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0B0D10))) {
+                // =========================================================================
+                // 100% SEAMLESS FULL-BLEED TESLA V12 × RIVIAN GEN 2 SPATIAL HOME SCREEN
+                // Zero split boxes, zero hard dividing lines, 100% working wallpapers!
+                // =========================================================================
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // LAYER 0: Full-Screen Atmospheric Wallpaper (100% visible behind car & dock!)
                     if (settings.wallpaperStyle == WallpaperStyle.CUSTOM_IMAGE && settings.customWallpaperUri != null) {
                         AsyncImage(
                             model = settings.customWallpaperUri,
-                            contentDescription = null,
+                            contentDescription = "Фон рабочего стола",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
-                        Box(modifier = Modifier.fillMaxSize().background(Color(0x880B0D10)))
-                    } else {
-                        MinimalWallpaperCanvas(style = settings.wallpaperStyle)
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding()
-                            .navigationBarsPadding()
-                    ) {
-                        // TOP ~46%: Seamless 120 FPS Studio Photo OR Optimized 3D Ducato
+                        // Subtle edge-only legibility scrim so photo shines vividly behind the 3D Ducato
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(0.46f)
-                        ) {
-                            if (settings.vehicleViewMode == VehicleViewMode.STUDIO_PHOTO) {
-                                DucatoHeroPhotoView(
-                                    onOpenService = { activeScreen = ActiveScreen.SERVICE },
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Ducato3DView(
-                                    controller = sceneController,
-                                    isPaused = !isResumed,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-
-                            // Feather bottom edge seamlessly into #0B0D10 desktop
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .height(26.dp)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(Color.Transparent, Color(0xFF0B0D10))
-                                        )
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0.00f to Color(0x6606080D),
+                                        0.22f to Color.Transparent,
+                                        0.72f to Color.Transparent,
+                                        1.00f to Color(0x9906080D)
                                     )
-                            )
+                                )
+                        )
+                    } else {
+                        MinimalWallpaperCanvas(
+                            style = settings.wallpaperStyle,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
 
-                            // Top-Left: Ultra-clean Rivian Clock + Borderless OBD2 Readout
-                            Column(
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(start = 18.dp, top = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                    // LAYER 1: Full-Screen Transparent 3D / Semi-3D Ducato L4H2 (0px seam!)
+                    if (settings.vehicleViewMode == VehicleViewMode.INTERACTIVE_3D) {
+                        Ducato3DView(
+                            controller = sceneController,
+                            isPaused = !isResumed || showAppDeck,
+                            onReady = {
+                                sceneController.syncState(
+                                    engine = engineRunning,
+                                    head = headlightsOn,
+                                    fog = fogLightsOn,
+                                    hazard = hazardsOn,
+                                    rear = rearDoorsOpen
+                                )
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        DucatoSemi3DView(
+                            engineRunning = engineRunning,
+                            headlightsOn = headlightsOn,
+                            fogLightsOn = fogLightsOn,
+                            hazardsOn = hazardsOn,
+                            onToggleEngine = { engineRunning = !engineRunning },
+                            onToggleHeadlights = { headlightsOn = !headlightsOn },
+                            onOpenService = { activeScreen = ActiveScreen.SERVICE },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    // LAYER 2: Whisper-Quiet Top Automotive HUD (Clock, Date, Micro-Glass OBD2 + 2 Icons)
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = timeText,
+                                color = Color(0xFFF8FAFC),
+                                fontSize = 40.sp,
+                                fontWeight = FontWeight.ExtraLight,
+                                letterSpacing = (-0.5).sp
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = timeText,
-                                    color = Color(0xFFF3F4F6),
-                                    fontSize = 26.sp,
-                                    fontWeight = FontWeight.Light,
-                                    letterSpacing = 0.6.sp
-                                )
-                                Text(
-                                    text = "FIAT DUCATO",
-                                    color = Color(0xFF6B7280),
-                                    fontSize = 9.sp,
+                                    text = "$dateText • DUCATO L4H2",
+                                    color = Color(0xB8E2E8F0),
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 1.8.sp
+                                    letterSpacing = 1.4.sp
                                 )
-
-                                if (settings.obdEnabled) {
-                                    Spacer(Modifier.height(6.dp))
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                        ) {
-                                            Box(
-                                                Modifier
-                                                    .size(5.dp)
-                                                    .clip(CircleShape)
-                                                    .background(if (obdConnected) Color(0xFF34D399) else Color(0xFF4B5563))
-                                            )
-                                            Text(
-                                                text = "OBD2",
-                                                color = if (obdConnected) Color(0xFF34D399) else Color(0xFF586069),
-                                                fontSize = 8.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                letterSpacing = 1.0.sp
-                                            )
-                                        }
-                                        settings.activeObdPids.take(5).forEach { pid ->
-                                            val v = obdValues[pid] ?: "--"
-                                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Text(pid.shortLabel, color = Color(0xFF6B7280), fontSize = 10.sp)
-                                                Text("$v ${pid.unit}", color = Color(0xFFE5E7EB), fontSize = 10.sp, fontWeight = FontWeight.Medium)
-                                            }
-                                        }
+                                if (engineRunning) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0x332EE056))
+                                            .border(0.8.dp, Color(0x882EE056), CircleShape)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(Modifier.size(5.dp).clip(CircleShape).background(Color(0xFF2EE056)))
+                                        Text("2.3 ON", color = Color(0xFF86EFAC), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
 
-                            // Top-Right: ONLY 2 minimalist circular icons (BMW F10 Service + Settings)
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(end = 16.dp, top = 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                MinimalCircleIcon(
-                                    icon = Icons.Default.Build,
-                                    contentDescription = "Сервис и ТО",
-                                    onClick = { activeScreen = ActiveScreen.SERVICE }
-                                )
-                                MinimalCircleIcon(
-                                    icon = Icons.Default.Settings,
-                                    contentDescription = "Настройки",
-                                    onClick = { activeScreen = ActiveScreen.SETTINGS }
-                                )
+                            if (settings.obdEnabled) {
+                                Spacer(Modifier.height(6.dp))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    // Compact translucent OBD2 status + live PID chips
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0x6610151E))
+                                            .border(0.7.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Box(
+                                            Modifier
+                                                .size(5.dp)
+                                                .clip(CircleShape)
+                                                .background(if (obdConnected) Color(0xFF34D399) else Color(0xFF64748B))
+                                        )
+                                        Text(
+                                            text = "OBD",
+                                            color = if (obdConnected) Color(0xFF34D399) else Color(0xFF94A3B8),
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+
+                                    settings.activeObdPids.take(5).forEach { pid ->
+                                        val v = obdValues[pid] ?: "--"
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color(0x6610151E))
+                                                .border(0.7.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(10.dp))
+                                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(pid.shortLabel, color = Color(0xFF94A3B8), fontSize = 9.5.sp)
+                                            Text("$v ${pid.unit}", color = Color(0xFFF1F5F9), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                }
                             }
                         }
 
-                        // BOTTOM ~54%: Pure Floating Rivian Tile & Widget Grid
-                        LumiaTileGrid(
+                        // Top-Right: ONLY 2 minimalist floating frosted glass buttons
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FrostedCircleIcon(
+                                icon = Icons.Default.Build,
+                                contentDescription = "Сервис и ТО",
+                                onClick = { activeScreen = ActiveScreen.SERVICE }
+                            )
+                            FrostedCircleIcon(
+                                icon = Icons.Default.Settings,
+                                contentDescription = "Настройки",
+                                onClick = { activeScreen = ActiveScreen.SETTINGS }
+                            )
+                        }
+                    }
+
+                    // LAYER 3: Bottom Floating Stack (Optional Widget + Tesla Vehicle Controls + Liquid Glass Dock)
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(bottom = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        val firstWidget = remember(sortedTiles) {
+                            sortedTiles.firstOrNull { it.isWidget && it.appWidgetId != -1 }
+                        }
+                        if (firstWidget != null) {
+                            FloatingHomeWidgetCard(
+                                widgetTile = firstWidget,
+                                opacity = settings.tileOpacity,
+                                appWidgetHost = appWidgetHost,
+                                appWidgetManager = appWidgetManager,
+                                onLongClick = { editingTile = firstWidget }
+                            )
+                        }
+
+                        // Compact Tesla V12 Floating Vehicle Controls Pill (Engine Start/Rev, Lights, Fog, Hazards, Doors)
+                        if (settings.showQuickControls) {
+                            FloatingVehicleControlPill(
+                                engineRunning = engineRunning,
+                                headlightsOn = headlightsOn,
+                                fogLightsOn = fogLightsOn,
+                                hazardsOn = hazardsOn,
+                                rearDoorsOpen = rearDoorsOpen,
+                                showDoorsButton = settings.vehicleViewMode == VehicleViewMode.INTERACTIVE_3D,
+                                onEngineClick = {
+                                    engineRunning = !engineRunning
+                                    if (settings.vehicleViewMode == VehicleViewMode.INTERACTIVE_3D) {
+                                        sceneController.toggleEngine()
+                                    }
+                                },
+                                onEngineLongClick = {
+                                    engineRunning = true
+                                    if (settings.vehicleViewMode == VehicleViewMode.INTERACTIVE_3D) {
+                                        sceneController.revBurst()
+                                    }
+                                },
+                                onHeadlightsClick = {
+                                    headlightsOn = !headlightsOn
+                                    if (settings.vehicleViewMode == VehicleViewMode.INTERACTIVE_3D) {
+                                        sceneController.toggleLight("head")
+                                    }
+                                },
+                                onFogClick = {
+                                    fogLightsOn = !fogLightsOn
+                                    if (settings.vehicleViewMode == VehicleViewMode.INTERACTIVE_3D) {
+                                        sceneController.toggleLight("fog")
+                                    }
+                                },
+                                onHazardsClick = {
+                                    hazardsOn = !hazardsOn
+                                    if (settings.vehicleViewMode == VehicleViewMode.INTERACTIVE_3D) {
+                                        sceneController.toggleLight("hazard")
+                                    }
+                                },
+                                onDoorsClick = {
+                                    rearDoorsOpen = !rearDoorsOpen
+                                    sceneController.toggleDoor("rear")
+                                }
+                            )
+                        }
+
+                        // Floating Rivian/Tesla Liquid Glass Dock (5 Favorite Apps + Swipe-Up All Apps Drawer)
+                        LiquidGlassDock(
                             tiles = sortedTiles,
+                            appIcons = appIcons,
+                            dockOpacity = settings.tileOpacity,
+                            onLaunchTile = { tile ->
+                                launchPackage(tile.packageName)
+                                updateTiles(rawTiles.map { if (it.id == tile.id) it.copy(launchCount = it.launchCount + 1) else it })
+                            },
+                            onEditTile = { editingTile = it },
+                            onOpenDrawer = {
+                                refreshInstalledAppsAsync()
+                                showAppDeck = true
+                            }
+                        )
+                    }
+
+                    // LAYER 4: Animated Frosted-Glass App & Widget Deck Overlay
+                    AnimatedVisibility(
+                        visible = showAppDeck,
+                        enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 }),
+                        exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 3 })
+                    ) {
+                        FrostedAppWidgetDeck(
+                            tiles = sortedTiles,
+                            installedApps = apps,
                             appIcons = appIcons,
                             tileOpacity = settings.tileOpacity,
                             blurEnabled = settings.tileBlurEnabled,
                             appWidgetHost = appWidgetHost,
                             appWidgetManager = appWidgetManager,
-                            onTileClick = { tile ->
-                                runCatching {
-                                    packageManager.getLaunchIntentForPackage(tile.packageName)?.let { startActivity(it) }
-                                }
+                            onLaunchTile = { tile ->
+                                launchPackage(tile.packageName)
                                 updateTiles(rawTiles.map { if (it.id == tile.id) it.copy(launchCount = it.launchCount + 1) else it })
                             },
-                            onTileLongClick = { editingTile = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(0.54f)
+                            onEditTile = { editingTile = it },
+                            onLaunchApp = { app -> launchPackage(app.packageName) },
+                            onPinApp = pinInstalledApp,
+                            onAddWidget = openWidgetPicker,
+                            onDismiss = { showAppDeck = false }
                         )
                     }
                 }
@@ -502,25 +688,163 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MinimalCircleIcon(
+private fun FrostedCircleIcon(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
-            .size(38.dp)
+            .size(42.dp)
             .clip(CircleShape)
-            .background(Color(0x9914181F))
-            .border(1.dp, Color.White.copy(alpha = 0.09f), CircleShape)
+            .background(Color(0x88121824))
+            .border(
+                width = 0.9.dp,
+                brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))),
+                shape = CircleShape
+            )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = Color(0xFFD1D5DB),
-            modifier = Modifier.size(18.dp)
+            tint = Color(0xFFE5EAF2),
+            modifier = Modifier.size(19.dp)
+        )
+    }
+}
+
+/**
+ * Compact Floating Tesla V12 Vehicle Controls Capsule.
+ * Minimal uniform-stroke icon toggles with soft active illumination — tap Start to ignite 2.3 MultiJet,
+ * long-press Start for diesel rev smoke burst!
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FloatingVehicleControlPill(
+    engineRunning: Boolean,
+    headlightsOn: Boolean,
+    fogLightsOn: Boolean,
+    hazardsOn: Boolean,
+    rearDoorsOpen: Boolean,
+    showDoorsButton: Boolean,
+    onEngineClick: () -> Unit,
+    onEngineLongClick: () -> Unit,
+    onHeadlightsClick: () -> Unit,
+    onFogClick: () -> Unit,
+    onHazardsClick: () -> Unit,
+    onDoorsClick: () -> Unit
+) {
+    val pillShape = RoundedCornerShape(22.dp)
+    Row(
+        modifier = Modifier
+            .clip(pillShape)
+            .background(Color(0x8A101620))
+            .border(
+                width = 0.9.dp,
+                brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.05f))),
+                shape = pillShape
+            )
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        // Engine Ignition Start / Rev (long-press revs & rolls exhaust smoke!)
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (engineRunning) Color(0x382EE056) else Color.Transparent)
+                .then(
+                    if (engineRunning) Modifier.border(0.8.dp, Color(0x882EE056), RoundedCornerShape(16.dp))
+                    else Modifier
+                )
+                .combinedClickable(
+                    onClick = onEngineClick,
+                    onLongClick = onEngineLongClick
+                )
+                .padding(horizontal = 11.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PowerSettingsNew,
+                    contentDescription = "Запуск 2.3",
+                    tint = if (engineRunning) Color(0xFF4ADE80) else Color(0xFFCBD5E1),
+                    modifier = Modifier.size(17.dp)
+                )
+                Text(
+                    text = if (engineRunning) "2.3" else "Старт",
+                    color = if (engineRunning) Color(0xFF86EFAC) else Color(0xFFCBD5E1),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        Box(Modifier.width(1.dp).height(18.dp).background(Color.White.copy(alpha = 0.12f)))
+
+        VehicleActionIcon(
+            icon = Icons.Default.WbSunny,
+            contentDescription = "Фары",
+            active = headlightsOn,
+            activeColor = Color(0xFF93C5FD),
+            onClick = onHeadlightsClick
+        )
+        VehicleActionIcon(
+            icon = Icons.Default.Flare,
+            contentDescription = "ПТФ",
+            active = fogLightsOn,
+            activeColor = Color(0xFFFDE047),
+            onClick = onFogClick
+        )
+        VehicleActionIcon(
+            icon = Icons.Default.WarningAmber,
+            contentDescription = "Аварийка",
+            active = hazardsOn,
+            activeColor = Color(0xFFFF9F0A),
+            onClick = onHazardsClick
+        )
+        if (showDoorsButton) {
+            VehicleActionIcon(
+                icon = Icons.Default.SensorDoor,
+                contentDescription = "Задние двери",
+                active = rearDoorsOpen,
+                activeColor = Color(0xFFE8A838),
+                onClick = onDoorsClick
+            )
+        }
+    }
+}
+
+@Composable
+private fun VehicleActionIcon(
+    icon: ImageVector,
+    contentDescription: String,
+    active: Boolean,
+    activeColor: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(if (active) activeColor.copy(alpha = 0.22f) else Color.Transparent)
+            .then(
+                if (active) Modifier.border(0.8.dp, activeColor.copy(alpha = 0.65f), CircleShape)
+                else Modifier
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (active) activeColor else Color(0xFFCBD5E1),
+            modifier = Modifier.size(17.dp)
         )
     }
 }

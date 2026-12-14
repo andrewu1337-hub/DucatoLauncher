@@ -3,7 +3,11 @@ package com.ducato.launcher.ui.tiles
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -16,9 +20,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -26,180 +32,580 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
+import com.ducato.launcher.data.InstalledApp
 import com.ducato.launcher.model.MetroTile
 import com.ducato.launcher.model.TileSize
 
+private val GlassBorderTop = Color.White.copy(alpha = 0.22f)
+private val GlassBorderBot = Color.White.copy(alpha = 0.05f)
+private val GlassAccent = Color(0xFFE8A838)
+private val GlassText = Color(0xFFF3F5F8)
+private val GlassMuted = Color(0xFF94A3B8)
+
+/**
+ * Floating Tesla V12 / Rivian Gen 2 "Liquid Glass" Bottom Dock.
+ * Floats effortlessly over the full-screen wallpaper & 3D Ducato scene with zero hard split line!
+ * - Shows up to 5 pinned favorite apps + subtle glass hairline + All Apps / Widgets Drawer button.
+ * - Supports upward swipe gesture to open the full Frosted Glass App & Widget Deck.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun LumiaTileGrid(
+fun LiquidGlassDock(
     tiles: List<MetroTile>,
+    appIcons: Map<String, ImageBitmap>,
+    dockOpacity: Float,
+    onLaunchTile: (MetroTile) -> Unit,
+    onEditTile: (MetroTile) -> Unit,
+    onOpenDrawer: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val favoriteApps = remember(tiles) { tiles.filterNot { it.isWidget }.take(5) }
+    val dockShape = RoundedCornerShape(28.dp)
+    val baseAlpha = (dockOpacity * 0.86f).coerceIn(0.32f, 0.90f)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .pointerInput(Unit) {
+                var dragAccum = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { dragAccum = 0f },
+                    onVerticalDrag = { _, dragAmount ->
+                        dragAccum += dragAmount
+                        if (dragAccum < -42f) {
+                            dragAccum = 0f
+                            onOpenDrawer()
+                        }
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
+                .clip(dockShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF171E2A).copy(alpha = baseAlpha),
+                            Color(0xFF0D1119).copy(alpha = (baseAlpha + 0.08f).coerceAtMost(0.95f))
+                        )
+                    )
+                )
+                .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(listOf(GlassBorderTop, GlassBorderBot)),
+                    shape = dockShape
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            if (favoriteApps.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clickable(onClick = onOpenDrawer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Приложения и виджеты",
+                        color = GlassMuted,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    favoriteApps.forEach { tile ->
+                        key(tile.id) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .combinedClickable(
+                                        onClick = { onLaunchTile(tile) },
+                                        onLongClick = { onEditTile(tile) }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                GlassAppIcon(
+                                    tile = tile,
+                                    iconBitmap = appIcons[tile.packageName],
+                                    size = 44.dp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Razor-thin vertical Rivian hairline separator
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 8.dp)
+                    .width(1.dp)
+                    .height(28.dp)
+                    .background(Color.White.copy(alpha = 0.14f))
+            )
+
+            // Crisp All Apps & Widgets Grid Trigger
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+                    .clickable(onClick = onOpenDrawer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Apps,
+                    contentDescription = "Все приложения",
+                    tint = GlassText,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Optional Floating Translucent Home Widget Card (Tesla V12 Media/Widget Card style).
+ * Shown ONLY when the user has pinned at least one Android system widget.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun FloatingHomeWidgetCard(
+    widgetTile: MetroTile,
+    opacity: Float,
+    appWidgetHost: AppWidgetHost,
+    appWidgetManager: AppWidgetManager,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val info = remember(widgetTile.appWidgetId) {
+        appWidgetManager.getAppWidgetInfo(widgetTile.appWidgetId)
+    } ?: return
+
+    val cardShape = RoundedCornerShape(22.dp)
+    val alpha = (opacity * 0.78f).coerceIn(0.28f, 0.88f)
+    Box(
+        modifier = modifier
+            .widthIn(max = 520.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .height(106.dp)
+            .clip(cardShape)
+            .background(Color(0xFF121822).copy(alpha = alpha))
+            .border(
+                1.dp,
+                Brush.verticalGradient(listOf(GlassBorderTop, GlassBorderBot)),
+                cardShape
+            )
+            .combinedClickable(onClick = {}, onLongClick = onLongClick)
+            .padding(8.dp)
+    ) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                appWidgetHost.createView(ctx, widgetTile.appWidgetId, info).apply {
+                    setAppWidget(widgetTile.appWidgetId, info)
+                }
+            }
+        )
+    }
+}
+
+/**
+ * Full Frosted-Glass App & Widget Deck Overlay (opens on swipe-up or tapping Grid in Liquid Glass Dock).
+ * Tab 1: "Избранное и виджеты" (modern frosted glass cards & widgets — long-press edits!)
+ * Tab 2: "Все приложения" (searchable 4-column launcher app drawer — tap launches, long-press pins to dock!)
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun FrostedAppWidgetDeck(
+    tiles: List<MetroTile>,
+    installedApps: List<InstalledApp>,
     appIcons: Map<String, ImageBitmap>,
     tileOpacity: Float,
     blurEnabled: Boolean,
     appWidgetHost: AppWidgetHost,
     appWidgetManager: AppWidgetManager,
-    onTileClick: (MetroTile) -> Unit,
-    onTileLongClick: (MetroTile) -> Unit,
-    modifier: Modifier = Modifier
+    onLaunchTile: (MetroTile) -> Unit,
+    onEditTile: (MetroTile) -> Unit,
+    onLaunchApp: (InstalledApp) -> Unit,
+    onPinApp: (InstalledApp) -> Unit,
+    onAddWidget: () -> Unit,
+    onDismiss: () -> Unit
 ) {
-    if (tiles.isEmpty()) {
-        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = "Откройте настройки, чтобы добавить приложения",
-                color = Color(0xFF586069),
-                fontSize = 13.sp
-            )
+    var activeTab by remember { mutableIntStateOf(0) } // 0 = Pinned & Widgets, 1 = All Apps
+    var query by remember { mutableStateOf("") }
+    var pinFeedback by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(pinFeedback) {
+        if (pinFeedback != null) {
+            kotlinx.coroutines.delay(1400L)
+            pinFeedback = null
         }
-        return
     }
 
-    val scrollState = rememberScrollState()
     Box(
-        modifier = modifier
-            .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0x9906080D))
+            .clickable(onClick = onDismiss)
     ) {
-        LumiaBinPackLayout(tiles = tiles, gapDp = 11) {
-            tiles.forEach { tile ->
-                key(tile.id) {
-                    val accentColor = Color(tile.colorHex)
-                    val shape = RoundedCornerShape(20.dp)
-                    val surfaceAlpha = (tileOpacity * 0.94f).coerceIn(0.24f, 0.96f)
-
-                    // Authentic Rivian matte charcoal surface with subtle refined tint
-                    val bgBrush = if (blurEnabled) {
-                        Brush.linearGradient(
-                            colors = listOf(
-                                accentColor.copy(alpha = 0.14f * tileOpacity),
-                                Color(0xFF151920).copy(alpha = surfaceAlpha),
-                                Color(0xFF11141A).copy(alpha = surfaceAlpha)
-                            )
-                        )
-                    } else {
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xFF171C24).copy(alpha = surfaceAlpha),
-                                Color(0xFF12161D).copy(alpha = surfaceAlpha)
-                            )
+        val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(0.84f)
+                .clip(sheetShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xEB141A24), Color(0xF50B0E14))
+                    )
+                )
+                .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(listOf(GlassBorderTop, Color.Transparent)),
+                    shape = sheetShape
+                )
+                .clickable(enabled = false, onClick = {}) // consume taps inside sheet
+                .navigationBarsPadding()
+        ) {
+            // Drag-down handle & top swipe-to-dismiss bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(Unit) {
+                        var dy = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { dy = 0f },
+                            onVerticalDrag = { _, amount ->
+                                dy += amount
+                                if (dy > 55f) {
+                                    dy = 0f
+                                    onDismiss()
+                                }
+                            }
                         )
                     }
+                    .padding(top = 10.dp, bottom = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(40.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.24f))
+                )
+            }
 
+            // Segmented Tesla/Rivian Glass Tabs + Close
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    listOf("Избранное", "Все приложения").forEachIndexed { idx, label ->
+                        val sel = activeTab == idx
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(if (sel) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+                                .clickable { activeTab = idx }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (sel) Color.White else GlassMuted,
+                                fontSize = 13.sp,
+                                fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(
                         modifier = Modifier
-                            .clip(shape)
-                            .background(bgBrush)
-                            .border(1.dp, Color.White.copy(alpha = 0.07f), shape)
-                            .combinedClickable(
-                                onClick = { if (!tile.isWidget) onTileClick(tile) },
-                                onLongClick = { onTileLongClick(tile) }
-                            )
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .clickable {
+                                onDismiss()
+                                onAddWidget()
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
-                        if (tile.isWidget && tile.appWidgetId != -1) {
-                            val info = remember(tile.appWidgetId) {
-                                appWidgetManager.getAppWidgetInfo(tile.appWidgetId)
-                            }
-                            if (info != null) {
-                                AndroidView(
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .padding(6.dp),
-                                    factory = { ctx ->
-                                        appWidgetHost.createView(ctx, tile.appWidgetId, info).apply {
-                                            setAppWidget(tile.appWidgetId, info)
-                                        }
-                                    }
-                                )
-                            }
-                        } else {
-                            when (tile.size) {
-                                TileSize.WIDE -> {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                    ) {
-                                        // Subtle Rivian accent pillar
-                                        Box(
-                                            modifier = Modifier
-                                                .width(3.dp)
-                                                .height(26.dp)
-                                                .clip(CircleShape)
-                                                .background(accentColor.copy(alpha = 0.85f))
-                                        )
-                                        TileIconBadge(
-                                            tile = tile,
-                                            iconBitmap = appIcons[tile.packageName],
-                                            badgeSize = 50.dp,
-                                            iconSize = 36.dp
-                                        )
-                                        Text(
-                                            text = tile.customLabel,
-                                            color = Color(0xFFF3F4F6),
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
+                        Icon(Icons.Default.Widgets, "Добавить виджет", tint = GlassAccent, modifier = Modifier.size(18.dp))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Close, "Закрыть", tint = GlassText, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
 
-                                TileSize.MEDIUM -> {
+            if (pinFeedback != null) {
+                Text(
+                    text = pinFeedback ?: "",
+                    color = Color(0xFF34D399),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
+                )
+            }
+
+            if (activeTab == 0) {
+                // Tab 0: Pinned Favorites & Android Widgets in clean modern frosted glass cards
+                if (tiles.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Перейдите во вкладку «Все приложения»\nи удерживайте иконку, чтобы закрепить в доке",
+                            color = GlassMuted,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        FrostedCardGridLayout(tiles = tiles, gapDp = 11) {
+                            tiles.forEach { tile ->
+                                key(tile.id) {
+                                    val accent = Color(tile.colorHex)
+                                    val shape = RoundedCornerShape(20.dp)
+                                    val surfaceAlpha = (tileOpacity * 0.82f).coerceIn(0.28f, 0.88f)
+                                    val bgBrush = if (blurEnabled) {
+                                        Brush.linearGradient(
+                                            listOf(
+                                                accent.copy(alpha = 0.14f),
+                                                Color(0xFF18202D).copy(alpha = surfaceAlpha),
+                                                Color(0xFF11161F).copy(alpha = surfaceAlpha)
+                                            )
+                                        )
+                                    } else {
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                Color(0xFF18202D).copy(alpha = surfaceAlpha),
+                                                Color(0xFF11161F).copy(alpha = surfaceAlpha)
+                                            )
+                                        )
+                                    }
+
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(14.dp)
-                                    ) {
-                                        Box(modifier = Modifier.align(Alignment.TopStart)) {
-                                            TileIconBadge(
-                                                tile = tile,
-                                                iconBitmap = appIcons[tile.packageName],
-                                                badgeSize = 46.dp,
-                                                iconSize = 34.dp
+                                            .clip(shape)
+                                            .background(bgBrush)
+                                            .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+                                            .combinedClickable(
+                                                onClick = {
+                                                    if (!tile.isWidget) {
+                                                        onDismiss()
+                                                        onLaunchTile(tile)
+                                                    }
+                                                },
+                                                onLongClick = { onEditTile(tile) }
                                             )
-                                        }
-                                        Text(
-                                            text = tile.customLabel,
-                                            color = Color(0xFFE5E7EB),
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.align(Alignment.BottomStart)
-                                        )
-                                    }
-                                }
+                                    ) {
+                                        if (tile.isWidget && tile.appWidgetId != -1) {
+                                            val info = remember(tile.appWidgetId) {
+                                                appWidgetManager.getAppWidgetInfo(tile.appWidgetId)
+                                            }
+                                            if (info != null) {
+                                                AndroidView(
+                                                    modifier = Modifier
+                                                        .matchParentSize()
+                                                        .padding(6.dp),
+                                                    factory = { ctx ->
+                                                        appWidgetHost.createView(ctx, tile.appWidgetId, info).apply {
+                                                            setAppWidget(tile.appWidgetId, info)
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                        } else {
+                                            when (tile.size) {
+                                                TileSize.WIDE -> {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                                    ) {
+                                                        GlassAppIcon(tile, appIcons[tile.packageName], 48.dp)
+                                                        Text(
+                                                            text = tile.customLabel,
+                                                            color = GlassText,
+                                                            fontSize = 15.sp,
+                                                            fontWeight = FontWeight.Medium,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                    }
+                                                }
 
-                                TileSize.SMALL -> {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(6.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        TileIconBadge(
-                                            tile = tile,
-                                            iconBitmap = appIcons[tile.packageName],
-                                            badgeSize = 40.dp,
-                                            iconSize = 28.dp
-                                        )
-                                        if (tile.customLabel.isNotBlank()) {
-                                            Spacer(Modifier.height(4.dp))
-                                            Text(
-                                                text = tile.customLabel,
-                                                color = Color(0xFFD1D5DB),
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Normal,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                                TileSize.MEDIUM -> {
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .padding(14.dp),
+                                                        verticalArrangement = Arrangement.SpaceBetween
+                                                    ) {
+                                                        GlassAppIcon(tile, appIcons[tile.packageName], 44.dp)
+                                                        Text(
+                                                            text = tile.customLabel,
+                                                            color = GlassText,
+                                                            fontSize = 13.sp,
+                                                            fontWeight = FontWeight.Medium,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+
+                                                TileSize.SMALL -> {
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .padding(6.dp),
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        verticalArrangement = Arrangement.Center
+                                                    ) {
+                                                        GlassAppIcon(tile, appIcons[tile.packageName], 38.dp)
+                                                        Spacer(Modifier.height(4.dp))
+                                                        Text(
+                                                            text = tile.customLabel,
+                                                            color = GlassText.copy(alpha = 0.86f),
+                                                            fontSize = 10.sp,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            } else {
+                // Tab 1: Searchable All Installed Apps Grid (true Android Launcher drawer!)
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Поиск приложений...", color = GlassMuted, fontSize = 14.sp) },
+                    leadingIcon = { Icon(Icons.Default.Search, null, tint = GlassMuted, modifier = Modifier.size(18.dp)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = GlassAccent,
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.10f),
+                        focusedContainerColor = Color.White.copy(alpha = 0.05f),
+                        unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
+                        focusedTextColor = GlassText,
+                        unfocusedTextColor = GlassText
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+
+                Text(
+                    text = "Нажмите для запуска • удерживайте, чтобы закрепить в доке",
+                    color = GlassMuted,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
+                )
+
+                val filtered = remember(installedApps, query) {
+                    if (query.isBlank()) installedApps
+                    else installedApps.filter { it.label.contains(query, ignoreCase = true) }
+                }
+
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 84.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    items(filtered, key = { it.packageName }) { app ->
+                        Column(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .combinedClickable(
+                                    onClick = {
+                                        onDismiss()
+                                        onLaunchApp(app)
+                                    },
+                                    onLongClick = {
+                                        onPinApp(app)
+                                        pinFeedback = "«${app.label}» закреплено в избранном"
+                                    }
+                                )
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Image(
+                                bitmap = app.iconBitmap,
+                                contentDescription = app.label,
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(13.dp))
+                            )
+                            Text(
+                                text = app.label,
+                                color = GlassText,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
                         }
                     }
                 }
@@ -209,50 +615,53 @@ fun LumiaTileGrid(
 }
 
 @Composable
-private fun TileIconBadge(
+private fun GlassAppIcon(
     tile: MetroTile,
     iconBitmap: ImageBitmap?,
-    badgeSize: Dp,
-    iconSize: Dp
+    size: Dp
 ) {
-    val badgeShape = RoundedCornerShape(13.dp)
+    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = Modifier
-            .size(badgeSize)
-            .clip(badgeShape)
-            .background(Color(0xFF0B0D10).copy(alpha = 0.55f)),
+            .size(size)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.06f)),
         contentAlignment = Alignment.Center
     ) {
-        if (tile.customIconUri != null) {
-            AsyncImage(
-                model = tile.customIconUri,
-                contentDescription = tile.customLabel,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(badgeSize)
-                    .clip(badgeShape)
-            )
-        } else if (iconBitmap != null) {
-            Image(
-                bitmap = iconBitmap,
-                contentDescription = tile.customLabel,
-                modifier = Modifier
-                    .size(iconSize)
-                    .clip(RoundedCornerShape(8.dp))
-            )
-        } else {
-            Icon(
-                Icons.Default.Apps,
-                contentDescription = null,
-                tint = Color(0xFFE5E7EB),
-                modifier = Modifier.size(iconSize)
-            )
+        when {
+            tile.customIconUri != null -> {
+                AsyncImage(
+                    model = tile.customIconUri,
+                    contentDescription = tile.customLabel,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(size)
+                        .clip(shape)
+                )
+            }
+            iconBitmap != null -> {
+                Image(
+                    bitmap = iconBitmap,
+                    contentDescription = tile.customLabel,
+                    modifier = Modifier
+                        .size(size * 0.84f)
+                        .clip(RoundedCornerShape(10.dp))
+                )
+            }
+            else -> {
+                Icon(
+                    imageVector = Icons.Default.Apps,
+                    contentDescription = null,
+                    tint = GlassText,
+                    modifier = Modifier.size(size * 0.6f)
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun LumiaBinPackLayout(
+private fun FrostedCardGridLayout(
     tiles: List<MetroTile>,
     gapDp: Int,
     content: @Composable () -> Unit
@@ -324,7 +733,6 @@ fun TileEditorDialog(
     var size by remember(tile.id) { mutableStateOf(tile.size) }
     var colorHex by remember(tile.id) { mutableStateOf(tile.colorHex) }
 
-    // Refined Rivian muted automotive palette
     val colors = listOf(
         0xFFE8A838L, 0xFF34D399L, 0xFF60A5FAL, 0xFF818CF8L,
         0xFFF97316L, 0xFFEF4444L, 0xFF2DD4BFL, 0xFF94A3B8L, 0xFF475569L
@@ -333,10 +741,10 @@ fun TileEditorDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
-        containerColor = Color(0xFF14181F),
-        titleContentColor = Color(0xFFF3F4F6),
+        containerColor = Color(0xFF131822),
+        titleContentColor = GlassText,
         textContentColor = Color(0xFFD1D5DB),
-        title = { Text("Плитка", fontWeight = FontWeight.SemiBold, fontSize = 18.sp) },
+        title = { Text("Избранное", fontWeight = FontWeight.SemiBold, fontSize = 18.sp) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (!tile.isWidget) {
@@ -349,7 +757,7 @@ fun TileEditorDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                Text("Размер", fontSize = 12.sp, color = Color(0xFF8B949E))
+                Text("Размер в шторке", fontSize = 12.sp, color = GlassMuted)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -359,20 +767,20 @@ fun TileEditorDialog(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (selected) Color(0xFFE8A838) else Color(0xFF1E242E))
+                                .background(if (selected) GlassAccent else Color(0xFF1E242E))
                                 .clickable { size = option }
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
                             Text(
                                 text = option.label.substringBefore(" "),
-                                color = if (selected) Color(0xFF0B0D10) else Color(0xFFE5E7EB),
+                                color = if (selected) Color(0xFF0B0D10) else GlassText,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium
                             )
                         }
                     }
                 }
-                Text("Оттенок", fontSize = 12.sp, color = Color(0xFF8B949E))
+                Text("Оттенок карточки", fontSize = 12.sp, color = GlassMuted)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -401,11 +809,11 @@ fun TileEditorDialog(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Иконка", fontSize = 12.sp, color = Color(0xFFE5E7EB))
+                            Text("Иконка", fontSize = 12.sp, color = GlassText)
                         }
                     }
-                    IconButton(onClick = onMoveUp) { Icon(Icons.Default.ArrowUpward, "Выше", tint = Color(0xFFE5E7EB)) }
-                    IconButton(onClick = onMoveDown) { Icon(Icons.Default.ArrowDownward, "Ниже", tint = Color(0xFFE5E7EB)) }
+                    IconButton(onClick = onMoveUp) { Icon(Icons.Default.ArrowUpward, "Выше", tint = GlassText) }
+                    IconButton(onClick = onMoveDown) { Icon(Icons.Default.ArrowDownward, "Ниже", tint = GlassText) }
                     IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Удалить", tint = Color(0xFFEF4444)) }
                 }
             }
@@ -414,13 +822,13 @@ fun TileEditorDialog(
             Button(
                 onClick = { onSave(tile.copy(customLabel = label, size = size, colorHex = colorHex)) },
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE8A838), contentColor = Color(0xFF0B0D10))
+                colors = ButtonDefaults.buttonColors(containerColor = GlassAccent, contentColor = Color(0xFF0B0D10))
             ) {
                 Text("Сохранить", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена", color = Color(0xFF8B949E)) }
+            TextButton(onClick = onDismiss) { Text("Отмена", color = GlassMuted) }
         }
     )
 }

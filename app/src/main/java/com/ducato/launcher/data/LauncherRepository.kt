@@ -34,15 +34,18 @@ class LauncherRepository(private val context: Context) {
         } else {
             loaded.vehicleViewMode ?: VehicleViewMode.INTERACTIVE_3D
         }
+        val resolvedQuickControls = if (!loaded.quickControlsInitialized) true else loaded.showQuickControls
         val fixed = loaded.copy(
             vehicleViewMode = resolvedViewMode,
             migratedToClay3d = true,
+            showQuickControls = resolvedQuickControls,
+            quickControlsInitialized = true,
             activeObdPids = loaded.activeObdPids ?: LauncherSettings().activeObdPids,
             wallpaperStyle = loaded.wallpaperStyle ?: WallpaperStyle.SOLID_DARK,
             sortMode = loaded.sortMode ?: TileSortMode.MANUAL,
             githubRepoForOta = fixedRepo
         )
-        if (!loaded.migratedToClay3d) {
+        if (!loaded.migratedToClay3d || !loaded.quickControlsInitialized) {
             saveSettings(fixed)
         }
         return fixed

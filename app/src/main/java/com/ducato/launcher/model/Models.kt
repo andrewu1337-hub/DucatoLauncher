@@ -16,17 +16,18 @@ enum class TileSortMode(val title: String) {
 }
 
 enum class WallpaperStyle(val title: String) {
-    SOLID_DARK("Глубокий графит"),
-    MINIMAL_LINES("Тонкие линии"),
-    MINIMAL_SQUARES("Квадраты"),
-    MINIMAL_RHOMBS("Ромбы / сетка"),
-    MINIMAL_STARS("Звёздное небо"),
-    CUSTOM_IMAGE("Из галереи")
+    SOLID_DARK("Студия (Tesla)"),
+    ALPINE_DUSK("Альпы (Rivian)"),
+    MINIMAL_LINES("Топография"),
+    MINIMAL_SQUARES("Сетка студии"),
+    MINIMAL_RHOMBS("Карбон"),
+    MINIMAL_STARS("Ночной кемпер"),
+    CUSTOM_IMAGE("Фото из галереи")
 }
 
 enum class VehicleViewMode(val title: String) {
-    INTERACTIVE_3D("3D без текстур (360°)"),
-    STUDIO_PHOTO("Студийное фото")
+    INTERACTIVE_3D("3D-модель 360° без текстур"),
+    STUDIO_PHOTO("Полу-3D студия (120 FPS)")
 }
 
 data class MetroTile(
@@ -86,6 +87,8 @@ enum class ObdPid(
 data class LauncherSettings(
     val vehicleViewMode: VehicleViewMode = VehicleViewMode.INTERACTIVE_3D,
     val migratedToClay3d: Boolean = true,
+    val showQuickControls: Boolean = true,
+    val quickControlsInitialized: Boolean = true,
     val currentOdometerKm: Int = 0,
     val obdEnabled: Boolean = true,
     val obdDeviceAddress: String? = null,
@@ -97,7 +100,7 @@ data class LauncherSettings(
         ObdPid.INTAKE_TEMP,
         ObdPid.BATTERY_VOLT
     ),
-    val tileOpacity: Float = 0.85f,
+    val tileOpacity: Float = 0.72f,
     val tileBlurEnabled: Boolean = true,
     val wallpaperStyle: WallpaperStyle = WallpaperStyle.SOLID_DARK,
     val customWallpaperUri: String? = null,

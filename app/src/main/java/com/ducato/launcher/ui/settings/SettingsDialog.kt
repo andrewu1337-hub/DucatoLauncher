@@ -210,7 +210,7 @@ fun RivianSettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 0. VEHICLE VIEW MODE (120 FPS Studio Photo vs Optimized 3D WebGL)
+            // 0. VEHICLE VIEW MODE (360° Textureless 3D vs Seamless Transparent Semi-3D Studio)
             RivianSettingsGroup("ОТОБРАЖЕНИЕ АВТОМОБИЛЯ") {
                 FlowRow(
                     modifier = Modifier.padding(16.dp),
@@ -224,6 +224,27 @@ fun RivianSettingsScreen(
                             onClick = { onUpdateSettings(settings.copy(vehicleViewMode = mode)) }
                         )
                     }
+                }
+                HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Панель управления авто", color = RivianText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("Кнопки «Старт 2.3», фар, ПТФ и дверей над доком", color = RivianMuted, fontSize = 12.sp)
+                    }
+                    Switch(
+                        checked = settings.showQuickControls,
+                        onCheckedChange = { onUpdateSettings(settings.copy(showQuickControls = it)) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = RivianBg,
+                            checkedTrackColor = RivianAmber
+                        )
+                    )
                 }
             }
 
@@ -295,7 +316,7 @@ fun RivianSettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Непрозрачность плиток", color = RivianMuted, fontSize = 12.sp)
+                        Text("Непрозрачность стекла и дока", color = RivianMuted, fontSize = 12.sp)
                         Text("${(settings.tileOpacity * 100).toInt()}%", color = RivianText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Slider(
