@@ -456,13 +456,17 @@ fun RivianSettingsScreen(
                         onClick = {
                             scope.launch {
                                 otaStatus = "Проверяю релизы на GitHub..."
-                                val info = OtaUpdater.checkLatestRelease(settings.githubRepoForOta)
-                                releaseInfo = info
-                                otaStatus = when {
-                                    info == null -> "Релиз не найден"
-                                    info.versionName.removePrefix("v") == currentVer.removePrefix("v") ->
+                                val res = OtaUpdater.checkLatestRelease(settings.githubRepoForOta)
+                                res.onSuccess { info ->
+                                    releaseInfo = info
+                                    otaStatus = if (info.versionName.removePrefix("v") == currentVer.removePrefix("v")) {
                                         "Установлена актуальная версия (${info.versionName})"
-                                    else -> "Доступна новая версия ${info.versionName}"
+                                    } else {
+                                        "Доступна новая версия ${info.versionName}"
+                                    }
+                                }.onFailure { err ->
+                                    releaseInfo = null
+                                    otaStatus = "Ошибка: ${err.message ?: "нет связи с GitHub"}"
                                 }
                             }
                         },

@@ -12,8 +12,8 @@ android {
         applicationId = "com.ducato.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "3.0.1"
+        versionCode = 8
+        versionName = "3.0.2"
     }
 
     lint {
@@ -21,12 +21,25 @@ android {
         abortOnError = false
     }
 
+    signingConfigs {
+        create("ducato") {
+            storeFile = file("ducato-signing.p12")
+            storeType = "PKCS12"
+            storePassword = "ducato2015"
+            keyAlias = "ducato"
+            keyPassword = "ducato2015"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("ducato")
+        }
         release {
-            // Release-optimized Compose/ART bytecode (5x faster UI!), signed with debug key for seamless OTA updates
+            // Release-optimized Compose/ART bytecode (5x faster UI!), consistent keystore for seamless OTA updates
             isDebuggable = false
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("ducato")
         }
     }
 

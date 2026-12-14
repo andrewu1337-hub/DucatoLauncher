@@ -25,13 +25,16 @@ class LauncherRepository(private val context: Context) {
         val json = prefs.getString("settings", null) ?: return LauncherSettings()
         val loaded = runCatching { gson.fromJson(json, LauncherSettings::class.java) }
             .getOrDefault(LauncherSettings())
-        // Guard against Gson setting null for newly added fields on upgrade from older versions
+        // Guard against Gson setting null for newly added fields or old placeholder repo
+        val fixedRepo = loaded.githubRepoForOta
+            ?.takeIf { it.isNotBlank() && it != "username/ducato-launcher" }
+            ?: "andrewu1337-hub/DucatoLauncher"
         return loaded.copy(
             vehicleViewMode = loaded.vehicleViewMode ?: VehicleViewMode.STUDIO_PHOTO,
             activeObdPids = loaded.activeObdPids ?: LauncherSettings().activeObdPids,
             wallpaperStyle = loaded.wallpaperStyle ?: WallpaperStyle.SOLID_DARK,
             sortMode = loaded.sortMode ?: TileSortMode.MANUAL,
-            githubRepoForOta = loaded.githubRepoForOta ?: "andrewu1337-hub/DucatoLauncher"
+            githubRepoForOta = fixedRepo
         )
     }
 
