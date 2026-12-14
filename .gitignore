@@ -9,3 +9,5 @@
 .externalNativeBuild/
 .cxx/
 app/src/main/assets/ducato3d/three.min.js
+app/src/main/assets/ducato3d/GLTFLoader.js
+app/src/main/assets/ducato3d/model/

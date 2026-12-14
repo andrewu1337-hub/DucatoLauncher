@@ -19,11 +19,14 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Download Three.js into assets
+      - name: Download Three.js, GLTFLoader & unpack L4H2 3D model
         run: |
-          mkdir -p app/src/main/assets/ducato3d
+          mkdir -p app/src/main/assets/ducato3d/model
           curl -fsSL https://unpkg.com/three@0.128.0/build/three.min.js -o app/src/main/assets/ducato3d/three.min.js || \
           curl -fsSL https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js -o app/src/main/assets/ducato3d/three.min.js
+          curl -fsSL https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js -o app/src/main/assets/ducato3d/GLTFLoader.js || \
+          curl -fsSL https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js -o app/src/main/assets/ducato3d/GLTFLoader.js
+          unzip -o model_src/ducato_l4h2.zip -d app/src/main/assets/ducato3d/model
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
