@@ -100,7 +100,7 @@ fun LiquidGlassDock(
                     brush = Brush.verticalGradient(listOf(GlassBorderTop, GlassBorderBot)),
                     shape = dockShape
                 )
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -108,7 +108,7 @@ fun LiquidGlassDock(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .height(56.dp)
                         .clickable(onClick = onOpenDrawer),
                     contentAlignment = Alignment.Center
                 ) {
@@ -129,8 +129,9 @@ fun LiquidGlassDock(
                         key(tile.id) {
                             Box(
                                 modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .width(58.dp)
+                                    .height(56.dp)
+                                    .clip(RoundedCornerShape(16.dp))
                                     .combinedClickable(
                                         onClick = { onLaunchTile(tile) },
                                         onLongClick = { onEditTile(tile) }
@@ -140,7 +141,7 @@ fun LiquidGlassDock(
                                 GlassAppIcon(
                                     tile = tile,
                                     iconBitmap = appIcons[tile.packageName],
-                                    size = 44.dp
+                                    size = 52.dp
                                 )
                             }
                         }
@@ -151,19 +152,20 @@ fun LiquidGlassDock(
             // Razor-thin vertical Rivian hairline separator
             Box(
                 modifier = Modifier
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = 6.dp)
                     .width(1.dp)
-                    .height(28.dp)
+                    .height(34.dp)
                     .background(Color.White.copy(alpha = 0.14f))
             )
 
             // Crisp All Apps & Widgets Grid Trigger
             Box(
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .width(54.dp)
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
                     .clickable(onClick = onOpenDrawer),
                 contentAlignment = Alignment.Center
             ) {
@@ -171,10 +173,156 @@ fun LiquidGlassDock(
                     imageVector = Icons.Default.Apps,
                     contentDescription = "Все приложения",
                     tint = GlassText,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(26.dp)
                 )
             }
         }
+    }
+}
+
+/**
+ * Ultra-sheer Frosted Translucent Media Player floating cleanly between the 3D Ducato and Dock.
+ * Track title sits above the 4 sheer glass buttons in the user's exact left-to-right order:
+ *   1. Track Forward (Next)  |  2. Play/Pause  |  3. Track Back (Prev)  |  4. Mute / Unmute
+ */
+@Composable
+fun FrostedMusicPlayer(
+    trackTitle: String,
+    isPlaying: Boolean,
+    isMuted: Boolean,
+    onNext: () -> Unit,
+    onPlayPause: () -> Unit,
+    onPrev: () -> Unit,
+    onToggleMute: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val containerShape = RoundedCornerShape(24.dp)
+    Column(
+        modifier = modifier
+            .widthIn(max = 440.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .clip(containerShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.11f),
+                        Color(0xFF10151F).copy(alpha = 0.22f)
+                    )
+                )
+            )
+            .border(
+                width = 0.9.dp,
+                brush = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f))
+                ),
+                shape = containerShape
+            )
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Track title cleanly above the buttons
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 4.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.MusicNote,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.72f),
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = trackTitle.ifBlank { "Музыка • Готов к воспроизведению" },
+                color = Color.White.copy(alpha = 0.92f),
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+        }
+
+        // Exact 4 sheer frosted translucent glass buttons: Next -> Play/Pause -> Prev -> Mute
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SheerMediaButton(
+                icon = Icons.Default.SkipNext,
+                contentDescription = "Трек вперёд",
+                active = false,
+                onClick = onNext,
+                modifier = Modifier.weight(1f)
+            )
+            SheerMediaButton(
+                icon = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                contentDescription = if (isPlaying) "Пауза" else "Воспроизвести",
+                active = isPlaying,
+                onClick = onPlayPause,
+                modifier = Modifier.weight(1.15f)
+            )
+            SheerMediaButton(
+                icon = Icons.Default.SkipPrevious,
+                contentDescription = "Трек назад",
+                active = false,
+                onClick = onPrev,
+                modifier = Modifier.weight(1f)
+            )
+            SheerMediaButton(
+                icon = if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                contentDescription = if (isMuted) "Включить звук" else "Выключить звук",
+                active = isMuted,
+                activeTint = Color(0xFFFCA5A5),
+                onClick = onToggleMute,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SheerMediaButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    activeTint: Color = Color(0xFFFDE68A)
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier = modifier
+            .height(44.dp)
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    if (active) {
+                        listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f))
+                    } else {
+                        listOf(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.04f))
+                    }
+                )
+            )
+            .border(
+                width = 0.85.dp,
+                brush = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))
+                ),
+                shape = shape
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (active) activeTint else Color.White.copy(alpha = 0.92f),
+            modifier = Modifier.size(23.dp)
+        )
     }
 }
 

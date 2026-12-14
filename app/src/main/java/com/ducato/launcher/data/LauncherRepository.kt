@@ -35,17 +35,27 @@ class LauncherRepository(private val context: Context) {
             loaded.vehicleViewMode ?: VehicleViewMode.INTERACTIVE_3D
         }
         val resolvedQuickControls = if (!loaded.quickControlsInitialized) true else loaded.showQuickControls
+        val basePids = loaded.activeObdPids ?: LauncherSettings().activeObdPids
+        val resolvedPids = if (!loaded.oilPidRemovedV5) {
+            basePids.filter { it != ObdPid.OIL_TEMP }
+        } else {
+            basePids
+        }
         val fixed = loaded.copy(
             vehicleViewMode = resolvedViewMode,
             migratedToClay3d = true,
             showQuickControls = resolvedQuickControls,
             quickControlsInitialized = true,
-            activeObdPids = loaded.activeObdPids ?: LauncherSettings().activeObdPids,
-            wallpaperStyle = loaded.wallpaperStyle ?: WallpaperStyle.SOLID_DARK,
+            activeObdPids = resolvedPids,
+            oilPidRemovedV5 = true,
+            wallpaperStyle = loaded.wallpaperStyle ?: WallpaperStyle.CUSTOM_GRADIENT,
+            gradientTopHex = if (loaded.gradientTopHex == 0L) 0xFF0A1428L else loaded.gradientTopHex,
+            gradientMidHex = if (loaded.gradientMidHex == 0L) 0xFF754233L else loaded.gradientMidHex,
+            gradientBotHex = if (loaded.gradientBotHex == 0L) 0xFF080A0FL else loaded.gradientBotHex,
             sortMode = loaded.sortMode ?: TileSortMode.MANUAL,
             githubRepoForOta = fixedRepo
         )
-        if (!loaded.migratedToClay3d || !loaded.quickControlsInitialized) {
+        if (!loaded.migratedToClay3d || !loaded.quickControlsInitialized || !loaded.oilPidRemovedV5) {
             saveSettings(fixed)
         }
         return fixed

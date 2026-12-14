@@ -4,10 +4,16 @@ import android.Manifest
 import android.app.Activity
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color as AndroidColor
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -54,6 +60,7 @@ import com.ducato.launcher.ui.service.BmwServiceScreen
 import com.ducato.launcher.ui.settings.RivianSettingsScreen
 import com.ducato.launcher.ui.tiles.FloatingHomeWidgetCard
 import com.ducato.launcher.ui.tiles.FrostedAppWidgetDeck
+import com.ducato.launcher.ui.tiles.FrostedMusicPlayer
 import com.ducato.launcher.ui.tiles.LiquidGlassDock
 import com.ducato.launcher.ui.tiles.TileEditorDialog
 import com.ducato.launcher.ui.wallpapers.MinimalWallpaperCanvas
@@ -85,6 +92,25 @@ class MainActivity : ComponentActivity() {
     private val installedAppsState = mutableStateOf<List<InstalledApp>>(emptyList())
     private val activityResumedState = mutableStateOf(true)
     private var pendingIconTileId: String? = null
+
+    private val currentTrackState = mutableStateOf("")
+    private val mediaPlayingState = mutableStateOf(false)
+    private val mediaMutedState = mutableStateOf(false)
+    private var mediaReceiverRegistered = false
+
+    private val mediaMetadataReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent == null) return
+            val artist = intent.getStringExtra("artist")?.trim().orEmpty()
+            val track = intent.getStringExtra("track")?.trim().orEmpty()
+            if (track.isNotEmpty()) {
+                currentTrackState.value = if (artist.isNotEmpty()) "$artist — $track" else track
+            }
+            if (intent.hasExtra("playing")) {
+                mediaPlayingState.value = intent.getBooleanExtra("playing", mediaPlayingState.value)
+            }
+        }
+    }
 
     private val pickWallpaperLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -187,11 +213,14 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         appWidgetHost.startListening()
+        registerMediaReceiver()
+        syncAudioState()
     }
 
     override fun onResume() {
         super.onResume()
         activityResumedState.value = true
+        syncAudioState()
     }
 
     override fun onPause() {
@@ -202,6 +231,71 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         appWidgetHost.stopListening()
+        unregisterMediaReceiver()
+    }
+
+    private fun registerMediaReceiver() {
+        if (mediaReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction("com.android.music.metachanged")
+            addAction("com.android.music.playstatechanged")
+            addAction("com.spotify.music.metadatachanged")
+            addAction("com.spotify.music.playbackstatechanged")
+            addAction("com.google.android.apps.youtube.music.metachanged")
+            addAction("com.yandex.music.metachanged")
+            addAction("com.maxmpz.audioplayer.TRACK_CHANGED")
+            addAction("com.apple.android.music.metachanged")
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(mediaMetadataReceiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(mediaMetadataReceiver, filter)
+            }
+            mediaReceiverRegistered = true
+        }
+    }
+
+    private fun unregisterMediaReceiver() {
+        if (!mediaReceiverRegistered) return
+        runCatching { unregisterReceiver(mediaMetadataReceiver) }
+        mediaReceiverRegistered = false
+    }
+
+    private fun syncAudioState() {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        mediaPlayingState.value = am.isMusicActive
+        mediaMutedState.value = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            am.isStreamMute(AudioManager.STREAM_MUSIC) || am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+        } else {
+            am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+        }
+    }
+
+    private fun dispatchMediaKey(keyCode: Int) {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val now = SystemClock.uptimeMillis()
+        am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+        am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+        if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+            mediaPlayingState.value = !mediaPlayingState.value
+        }
+        lifecycleScope.launch {
+            delay(320L)
+            syncAudioState()
+        }
+    }
+
+    private fun toggleMusicMute() {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, 0)
+        } else {
+            val vol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, if (vol > 0) 0 else am.getStreamMaxVolume(AudioManager.STREAM_MUSIC) / 2, 0)
+        }
+        syncAudioState()
     }
 
     override fun onDestroy() {
@@ -272,10 +366,44 @@ class MainActivity : ComponentActivity() {
 
         // Synchronized live vehicle states shared between Floating Control Capsule, 3D WebGL & Semi-3D Studio
         var engineRunning by remember { mutableStateOf(false) }
+        var obdAutoStarted by remember { mutableStateOf(false) }
         var headlightsOn by remember { mutableStateOf(false) }
         var fogLightsOn by remember { mutableStateOf(false) }
         var hazardsOn by remember { mutableStateOf(false) }
         var rearDoorsOpen by remember { mutableStateOf(false) }
+
+        val currentTrack by currentTrackState
+        val isMediaPlaying by mediaPlayingState
+        val isMediaMuted by mediaMutedState
+
+        // Automatic ignition start/stop when OBD2 connects & ignition turns on!
+        LaunchedEffect(obdConnected, obdValues) {
+            val rpm = obdValues[ObdPid.RPM]?.toIntOrNull()
+            val ignitionActive = obdConnected && (rpm == null || rpm > 350)
+            if (ignitionActive && !obdAutoStarted) {
+                obdAutoStarted = true
+                if (!engineRunning) {
+                    engineRunning = true
+                    if (settings.vehicleViewMode == VehicleViewMode.INTERACTIVE_3D) {
+                        sceneController.toggleEngine()
+                    }
+                }
+            } else if ((!obdConnected || (rpm != null && rpm == 0)) && obdAutoStarted) {
+                obdAutoStarted = false
+                if (engineRunning) {
+                    engineRunning = false
+                    if (settings.vehicleViewMode == VehicleViewMode.INTERACTIVE_3D) {
+                        sceneController.syncState(
+                            engine = false,
+                            head = headlightsOn,
+                            fog = fogLightsOn,
+                            hazard = hazardsOn,
+                            rear = rearDoorsOpen
+                        )
+                    }
+                }
+            }
+        }
 
         BackHandler(enabled = true) {
             when {
@@ -384,6 +512,9 @@ class MainActivity : ComponentActivity() {
                     } else {
                         MinimalWallpaperCanvas(
                             style = settings.wallpaperStyle,
+                            gradientTopHex = settings.gradientTopHex,
+                            gradientMidHex = settings.gradientMidHex,
+                            gradientBotHex = settings.gradientBotHex,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -600,6 +731,17 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         }
+
+                        // Frosted Translucent Media Player between van and dock (Next | Play/Pause | Prev | Mute)
+                        FrostedMusicPlayer(
+                            trackTitle = currentTrack,
+                            isPlaying = isMediaPlaying,
+                            isMuted = isMediaMuted,
+                            onNext = { dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) },
+                            onPlayPause = { dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) },
+                            onPrev = { dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) },
+                            onToggleMute = { toggleMusicMute() }
+                        )
 
                         // Floating Rivian/Tesla Liquid Glass Dock (5 Favorite Apps + Swipe-Up All Apps Drawer)
                         LiquidGlassDock(

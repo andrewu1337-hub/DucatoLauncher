@@ -34,11 +34,11 @@
   #toast {
     position: fixed;
     left: 50%;
-    bottom: 14px;
-    transform: translateX(-50%) translateY(8px);
+    top: 16px;
+    transform: translateX(-50%) translateY(-8px);
     padding: 6px 14px;
     border-radius: 999px;
-    background: rgba(16, 20, 27, 0.86);
+    background: rgba(14, 18, 25, 0.86);
     border: 1px solid rgba(255, 255, 255, 0.14);
     backdrop-filter: blur(12px);
     color: #F3F4F6;
@@ -86,7 +86,7 @@
     toastEl.textContent = msg;
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1500);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1600);
   }
 
   if (typeof THREE === 'undefined' || typeof THREE.GLTFLoader === 'undefined') {
@@ -94,7 +94,6 @@
     return;
   }
 
-  // Transparent WebGL Canvas so full-screen wallpaper & floating UI blend with ZERO dividing seam!
   const urlParams = new URLSearchParams(window.location.search);
   const previewDarkBg = urlParams.get('bg') === 'dark';
 
@@ -146,8 +145,7 @@
     const w = Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0);
     const h = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
     if (w > 10 && h > 10 && (w !== lastW || h !== lastH)) {
-      lastW = w;
-      lastH = h;
+      lastW = w; lastH = h;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
@@ -156,26 +154,26 @@
   }
   ensureSize();
 
-  // Tesla / Rivian Automotive Studio Softbox Lighting
+  // Automotive Studio Softbox Lighting
   scene.add(new THREE.HemisphereLight(0xf8fafc, 0x1a2230, 0.92));
 
   const keyLight = new THREE.DirectionalLight(0xffffff, 1.48);
-  keyLight.position.set(-6.5, 10.5, 8.5);
+  keyLight.position.set(6.5, 10.5, 8.5); // Key light on driver (+X) side!
   scene.add(keyLight);
 
-  const fillLight = new THREE.DirectionalLight(0xe2ecff, 0.60);
-  fillLight.position.set(7.5, 5.5, 5.5);
+  const fillLight = new THREE.DirectionalLight(0xe2ecff, 0.62);
+  fillLight.position.set(-7.5, 5.5, 5.5);
   scene.add(fillLight);
 
   const rimLight = new THREE.DirectionalLight(0xb8c7dc, 0.80);
-  rimLight.position.set(5.0, 6.5, -9.5);
+  rimLight.position.set(-5.0, 6.5, -9.5);
   scene.add(rimLight);
 
-  const backFill = new THREE.DirectionalLight(0xdbe4f0, 0.38);
-  backFill.position.set(-5.0, 4.0, -7.5);
+  const backFill = new THREE.DirectionalLight(0xdbe4f0, 0.40);
+  backFill.position.set(5.0, 4.0, -7.5);
   scene.add(backFill);
 
-  // Soft Studio Ground Contact Shadow + Headlight/Fog Floor Light Pools (zero hard pedestal ring!)
+  // === PROCEDURAL STUDIO TEXTURES ===
   const makeRadialTex = (stops, size = 128) => {
     const c = document.createElement('canvas');
     c.width = size; c.height = size;
@@ -187,20 +185,20 @@
     return new THREE.CanvasTexture(c);
   };
 
-  // Soft feathered volumetric diesel smoke cloud texture (looks like real billowing exhaust!)
-  const makeSmokeTex = () => {
+  // Thick turbulent volumetric soot-cloud texture for BLACK diesel exhaust!
+  const makeBlackSmokeTex = () => {
     const c = document.createElement('canvas');
     c.width = 128; c.height = 128;
     const ctx = c.getContext('2d');
     const blobs = [
-      [64, 64, 54, 0.62], [46, 56, 36, 0.42], [80, 68, 34, 0.40],
-      [60, 46, 32, 0.34], [68, 82, 30, 0.32]
+      [64, 64, 54, 0.88], [46, 56, 38, 0.70], [82, 66, 36, 0.68],
+      [58, 44, 34, 0.56], [70, 84, 32, 0.54]
     ];
     blobs.forEach(([bx, by, br, a]) => {
       const g = ctx.createRadialGradient(bx, by, 2, bx, by, br);
-      g.addColorStop(0, `rgba(255,255,255,${a})`);
-      g.addColorStop(0.55, `rgba(215,220,228,${a * 0.48})`);
-      g.addColorStop(1, 'rgba(180,188,198,0)');
+      g.addColorStop(0, `rgba(12,14,18,${a})`);
+      g.addColorStop(0.55, `rgba(24,27,34,${a * 0.58})`);
+      g.addColorStop(1, 'rgba(20,22,28,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(bx, by, br, 0, Math.PI * 2);
@@ -208,9 +206,123 @@
     });
     return new THREE.CanvasTexture(c);
   };
-  const smokeTex = makeSmokeTex();
+  const blackSmokeTex = makeBlackSmokeTex();
 
-  // Ultra-soft Gaussian feathered studio floor headlight pool (100% smooth radial falloff, zero hard edges!)
+  // Custom Black Abarth Scorpion Round Grille Emblem (256x256)
+  const makeScorpionBadgeTex = () => {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    // Gloss dark metallic graphite background so black scorpion silhouette pops cleanly
+    const bg = ctx.createRadialGradient(110, 96, 12, 128, 128, 124);
+    bg.addColorStop(0, '#3a414d');
+    bg.addColorStop(0.55, '#1d222a');
+    bg.addColorStop(1, '#0c0e12');
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.arc(128, 128, 122, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle dark silver inner ring
+    ctx.strokeStyle = 'rgba(220,228,240,0.45)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(128, 128, 108, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Stylized Black Scorpion Silhouette with crisp silver edge highlight
+    ctx.save();
+    ctx.translate(128, 134);
+    ctx.fillStyle = '#050608';
+    ctx.strokeStyle = 'rgba(235,240,248,0.88)';
+    ctx.lineWidth = 4.0;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Segmented body
+    ctx.beginPath();
+    ctx.ellipse(0, 6, 20, 38, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+
+    // Curved stinging tail arcing over head
+    ctx.beginPath();
+    ctx.moveTo(0, 42);
+    ctx.bezierCurveTo(26, 54, 46, 28, 42, -16);
+    ctx.bezierCurveTo(38, -48, 14, -68, -4, -66);
+    ctx.lineWidth = 11;
+    ctx.strokeStyle = '#050608';
+    ctx.stroke();
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = 'rgba(210,220,235,0.50)';
+    ctx.stroke();
+
+    // Sharp pincers (left & right claws)
+    [-1, 1].forEach(s => {
+      ctx.beginPath();
+      ctx.moveTo(s * 14, -22);
+      ctx.quadraticCurveTo(s * 44, -36, s * 36, -64);
+      ctx.quadraticCurveTo(s * 24, -52, s * 22, -40);
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#050608';
+      ctx.stroke();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = 'rgba(210,220,235,0.50)';
+      ctx.stroke();
+
+      // 4 legs per side
+      [-12, 0, 14, 26].forEach((ly, idx) => {
+        ctx.beginPath();
+        ctx.moveTo(s * 16, ly);
+        ctx.lineTo(s * (46 + (idx === 1 || idx === 2 ? 8 : 0)), ly + (idx - 1.5) * 8);
+        ctx.lineTo(s * (62 + (idx === 1 ? 6 : 0)), ly + (idx - 1.5) * 14 + 6);
+        ctx.lineWidth = 6.5;
+        ctx.strokeStyle = '#050608';
+        ctx.stroke();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = 'rgba(200,210,225,0.42)';
+        ctx.stroke();
+      });
+    });
+    ctx.restore();
+    return new THREE.CanvasTexture(c);
+  };
+
+  // Custom Czech Rear License Plate "5SB657" (EU blue CZ stripe + crisp black text)
+  const makeCzechPlateTex = () => {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 128;
+    const ctx = c.getContext('2d');
+    // White reflective plate background
+    ctx.fillStyle = '#f2f4f7';
+    ctx.fillRect(0, 0, 512, 128);
+    // Crisp black outer border
+    ctx.strokeStyle = '#111418';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, 504, 120);
+    // EU Blue left stripe
+    ctx.fillStyle = '#003399';
+    ctx.fillRect(8, 8, 56, 112);
+    // Yellow EU stars ring
+    ctx.fillStyle = '#ffcc00';
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(36 + Math.cos(a) * 14, 38 + Math.sin(a) * 14, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 28px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('CZ', 36, 104);
+    // Plate number: 5SB 657
+    ctx.fillStyle = '#0c0f14';
+    ctx.font = 'bold 82px "Arial Narrow", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('5SB 657', 288, 68);
+    return new THREE.CanvasTexture(c);
+  };
+
   const makeHeadlightCarpetTex = (isFog) => {
     const c = document.createElement('canvas');
     c.width = 256; c.height = 256;
@@ -234,18 +346,21 @@
     return new THREE.CanvasTexture(c);
   };
 
-  // Soft optical lens flare halo sprite for projector lenses & fog lamps
   const lensFlareTex = makeRadialTex([
-    [0.0, 'rgba(255,255,255,0.95)'],
-    [0.18, 'rgba(225,242,255,0.58)'],
-    [0.48, 'rgba(190,222,255,0.16)'],
-    [1.0, 'rgba(180,210,255,0.0)']
+    [0.0, 'rgba(255,255,255,0.95)'], [0.18, 'rgba(225,242,255,0.58)'],
+    [0.48, 'rgba(190,222,255,0.16)'], [1.0, 'rgba(180,210,255,0.0)']
   ], 128);
   const fogFlareTex = makeRadialTex([
-    [0.0, 'rgba(255,250,220,0.92)'],
-    [0.22, 'rgba(255,235,165,0.50)'],
-    [0.52, 'rgba(255,220,130,0.14)'],
-    [1.0, 'rgba(255,215,120,0.0)']
+    [0.0, 'rgba(255,250,220,0.92)'], [0.22, 'rgba(255,235,165,0.50)'],
+    [0.52, 'rgba(255,220,130,0.14)'], [1.0, 'rgba(255,215,120,0.0)']
+  ], 128);
+  const amberFlareTex = makeRadialTex([
+    [0.0, 'rgba(255,220,120,0.95)'], [0.22, 'rgba(255,150,0,0.68)'],
+    [0.55, 'rgba(255,110,0,0.22)'], [1.0, 'rgba(255,90,0,0.0)']
+  ], 128);
+  const redFlareTex = makeRadialTex([
+    [0.0, 'rgba(255,170,170,0.95)'], [0.22, 'rgba(255,30,30,0.72)'],
+    [0.55, 'rgba(220,0,0,0.24)'], [1.0, 'rgba(180,0,0,0.0)']
   ], 128);
 
   const floorGroup = new THREE.Group();
@@ -262,7 +377,6 @@
   shadowPlane.position.set(0, 0.008, 0);
   floorGroup.add(shadowPlane);
 
-  // Smooth feathered studio floor headlight glow ahead of bumper (zero harsh edges!)
   const floorHeadPoolMat = new THREE.MeshBasicMaterial({
     map: makeHeadlightCarpetTex(false),
     transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending
@@ -281,21 +395,28 @@
   floorFogPool.position.set(0, 0.016, 3.75);
   floorGroup.add(floorFogPool);
 
+  // Cybertronian energy ring on floor (only visible during Bumblebee transformation!)
+  const cyberRingMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false
+  });
+  const cyberRing = new THREE.Mesh(new THREE.RingGeometry(2.4, 2.58, 64), cyberRingMat);
+  cyberRing.rotation.x = -Math.PI / 2;
+  cyberRing.position.set(0, 0.02, 0);
+  floorGroup.add(cyberRing);
+
   const vanRoot = new THREE.Group();
   scene.add(vanRoot);
 
-  // === PURE UNTEXTURED MATTE CLAY / STUDIO MATERIALS ===
+  // === MATERIALS ===
   const clayBodyMat = new THREE.MeshStandardMaterial({
     color: 0xe8ecf2, roughness: 0.56, metalness: 0.05, side: THREE.DoubleSide
   });
   const matteTrimMat = new THREE.MeshStandardMaterial({
     color: 0x0d1015, roughness: 0.84, metalness: 0.05, side: THREE.DoubleSide
   });
-  // Flat Matte Black Vinyl Decal material (distinct from glossy dark tinted cab windows!)
   const matteVinylMat = new THREE.MeshStandardMaterial({
     color: 0x090b0f, roughness: 0.96, metalness: 0.02
   });
-  // Deep Dark Tinted Glossy Cab Glass (windshield & front cab windows ONLY!)
   const cabTintedGlassMat = new THREE.MeshStandardMaterial({
     color: 0x03060b, roughness: 0.06, metalness: 0.92,
     transparent: true, opacity: 0.98, side: THREE.DoubleSide
@@ -310,13 +431,11 @@
     color: 0xc2cbd7, roughness: 0.30, metalness: 0.68
   });
   const chromeMat = new THREE.MeshStandardMaterial({
-    color: 0xd8e0eb, roughness: 0.18, metalness: 0.88
+    color: 0xd8e0eb, roughness: 0.16, metalness: 0.92
   });
-  const exhaustSteelMat = new THREE.MeshStandardMaterial({
-    color: 0x4b5563, roughness: 0.45, metalness: 0.72
+  const exhaustBoreMat = new THREE.MeshStandardMaterial({
+    color: 0x040507, roughness: 0.95, metalness: 0.1
   });
-
-  // Headlight Housing (smoked dark interior) + Crystal Clear Outer Cover + Real Projector Lenses!
   const headlightHousingMat = new THREE.MeshStandardMaterial({
     color: 0x12161f, roughness: 0.34, metalness: 0.58, side: THREE.DoubleSide
   });
@@ -336,36 +455,44 @@
     color: 0xdce4ef, emissive: 0xfff0b3, emissiveIntensity: 0.12,
     roughness: 0.12, metalness: 0.48
   });
+  // Deep ruby-red rear brake & tail LEDs (no washed-out salmon/white, zero Z-fighting!)
   const brakeMat = new THREE.MeshStandardMaterial({
-    color: 0x8b1a1a, emissive: 0xef4444, emissiveIntensity: 0.18,
-    roughness: 0.22, metalness: 0.22
+    color: 0x8a0810, emissive: 0xd90416, emissiveIntensity: 0.30,
+    roughness: 0.16, metalness: 0.18,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
   });
   const smokedLensMat = new THREE.MeshStandardMaterial({
     color: 0x0b0e13, roughness: 0.14, metalness: 0.65
   });
-  // Mirror 3-strip LED turn signal material (smoked dark when off, crisp amber LED when blinking!)
   const mirrorLedStripMat = new THREE.MeshStandardMaterial({
     color: 0x2a1d10, emissive: 0xff8c00, emissiveIntensity: 0.08,
     roughness: 0.18, metalness: 0.15
   });
-  // Lower side marker 1-strip LED bar material (smoked dark off, crisp amber LED bar when running/lights/hazards!)
   const sideLedBarMat = new THREE.MeshStandardMaterial({
     color: 0x2b1d0e, emissive: 0xff8c00, emissiveIntensity: 0.14,
     roughness: 0.18, metalness: 0.15
   });
-  // Front/rear turn signal bulbs
-  const hazardMat = new THREE.MeshStandardMaterial({
-    color: 0x3b2210, emissive: 0xff8c00, emissiveIntensity: 0.12,
-    roughness: 0.20, metalness: 0.25
+  // Vivid front & rear turn-signal amber LEDs
+  const turnSignalMat = new THREE.MeshStandardMaterial({
+    color: 0x5c2d06, emissive: 0xff8800, emissiveIntensity: 0.14,
+    roughness: 0.18, metalness: 0.22
   });
 
-  // Soft optical projector & fog lens halo sprites (Tesla / Rivian studio look!)
+  // Optical Halo Sprites
   const headFlareMat = new THREE.SpriteMaterial({
     map: lensFlareTex, color: 0xeef6ff, transparent: true, opacity: 0.0,
     depthWrite: false, blending: THREE.AdditiveBlending
   });
   const fogFlareMat = new THREE.SpriteMaterial({
     map: fogFlareTex, color: 0xfff0b8, transparent: true, opacity: 0.0,
+    depthWrite: false, blending: THREE.AdditiveBlending
+  });
+  const amberFlareMat = new THREE.SpriteMaterial({
+    map: amberFlareTex, color: 0xff9d00, transparent: true, opacity: 0.0,
+    depthWrite: false, blending: THREE.AdditiveBlending
+  });
+  const rearBrakeFlareMat = new THREE.SpriteMaterial({
+    map: redFlareTex, color: 0xff2222, transparent: true, opacity: 0.0,
     depthWrite: false, blending: THREE.AdditiveBlending
   });
 
@@ -383,80 +510,76 @@
     return m;
   };
 
-  // === 1. CUSTOM MATTE BLACK SIDE VINYL DECAL (NO SIDE GLASS — EXACT MATCH TO USER'S PHOTO!) ===
-  // Starts cleanly above the sliding door rail (Y=1.43..1.94, Z=-2.84..+0.84 on 6.36m L4H2)
+  // === 1. MATTE BLACK SIDE VINYL DECAL (BOTH SIDES, CLEANLY ABOVE SLIDING DOOR RAIL!) ===
   function buildSideMatteDecal(sideSign) {
     const profile = [
-      [1.43, 0.975],
-      [1.55, 0.964],
-      [1.68, 0.956],
-      [1.82, 0.947],
-      [1.94, 0.937]
+      [1.43, 0.975], [1.55, 0.964], [1.68, 0.956], [1.82, 0.947], [1.94, 0.937]
     ];
-    const zFront = 0.84;
-    const zRear  = -2.84;
-    const positions = [];
-    const indices = [];
+    const zFront = 0.84, zRear = -2.84;
+    const positions = [], indices = [];
     for (let i = 0; i < profile.length; i++) {
       const [y, xAbs] = profile[i];
-      const x = sideSign * (xAbs + 0.0055); // 5.5mm proud of white clay panel -> zero z-fighting, razor crisp!
-      positions.push(x, y, zFront);
-      positions.push(x, y, zRear);
+      const x = sideSign * (xAbs + 0.0055);
+      positions.push(x, y, zFront, x, y, zRear);
     }
     for (let i = 0; i < profile.length - 1; i++) {
       const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
-      if (sideSign > 0) {
-        indices.push(a, b, d, a, d, c);
-      } else {
-        indices.push(a, d, b, a, c, d);
-      }
+      if (sideSign > 0) indices.push(a, b, d, a, d, c);
+      else indices.push(a, d, b, a, c, d);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.setIndex(indices);
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, matteVinylMat);
-    vanRoot.add(mesh);
-    return mesh;
+    vanRoot.add(new THREE.Mesh(geo, matteVinylMat));
   }
   buildSideMatteDecal(1);
   buildSideMatteDecal(-1);
 
-  // === 2. PROPER OEM-SIZED ROUND CHROME-RINGED GRILLE EMBLEM (~11.5cm, NO FRONT LICENSE PLATE!) ===
-  const embDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.024, 24), matteTrimMat);
+  // Passenger-side (-X) sliding door handle matching the LHD sliding rail
+  addBox(vanRoot, 0.042, 0.155, 0.072, matteTrimMat, -0.992, 1.07, 0.72);
+
+  // === 2. OEM-SIZED ROUND FRONT GRILLE EMBLEM WITH BLACK SCORPION ===
+  const scorpionMat = new THREE.MeshStandardMaterial({
+    map: makeScorpionBadgeTex(), roughness: 0.24, metalness: 0.45
+  });
+  const embDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.020, 28), matteTrimMat);
   embDisc.rotation.x = Math.PI / 2;
-  embDisc.position.set(0, 0.90, 3.105);
+  embDisc.position.set(0, 0.90, 3.104);
   vanRoot.add(embDisc);
-  const embRing = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.009, 10, 28), chromeMat);
-  embRing.position.set(0, 0.90, 3.118);
+  const embFace = new THREE.Mesh(new THREE.CircleGeometry(0.053, 28), scorpionMat);
+  embFace.position.set(0, 0.90, 3.116);
+  vanRoot.add(embFace);
+  const embRing = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.0075, 10, 28), chromeMat);
+  embRing.position.set(0, 0.90, 3.116);
   vanRoot.add(embRing);
 
-  // === 3. STRAIGHT, CLEAN OEM WINDSHIELD FOREHEAD ANTENNA (SEATED DEAD-CENTER IN BASE!) ===
-  const antGroup = new THREE.Group();
-  antGroup.position.set(0, 2.215, 1.62);
-  // Small flush teardrop mount base on the sloped forehead above windshield
-  const antBase = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.017, 0.020, 12), matteTrimMat);
-  antBase.position.set(0, 0.005, 0);
-  antGroup.add(antBase);
-  // Straight whip translated so its bottom sits locked at (0,0,0) inside antBase, then cleanly angled back!
-  const antWhipGeo = new THREE.CylinderGeometry(0.0018, 0.0044, 0.25, 10);
-  antWhipGeo.translate(0, 0.125, 0);
-  const antWhip = new THREE.Mesh(antWhipGeo, matteTrimMat);
-  antWhip.position.set(0, 0.010, 0);
-  antWhip.rotation.x = -0.34; // crisp straight rearward sweep along roof angle!
-  antGroup.add(antWhip);
-  vanRoot.add(antGroup);
+  // === 3. SCULPTED BLACK SHARK-FIN ROOF ANTENNA (REPLACES WHIP!) ===
+  const finShape = new THREE.Shape();
+  finShape.moveTo(0.11, 0.0);
+  finShape.quadraticCurveTo(0.05, 0.045, -0.05, 0.088);
+  finShape.quadraticCurveTo(-0.09, 0.095, -0.105, 0.075);
+  finShape.lineTo(-0.095, 0.0);
+  finShape.closePath();
+  const finGeo = new THREE.ExtrudeGeometry(finShape, {
+    depth: 0.022, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.010, bevelSegments: 3
+  });
+  finGeo.rotateY(-Math.PI / 2);
+  finGeo.translate(0.011, 0, 0);
+  const sharkFin = new THREE.Mesh(finGeo, spoilerMat);
+  sharkFin.position.set(0, 2.24, 1.50);
+  sharkFin.rotation.x = 0.24; // sits flush along the curved front roof slope!
+  vanRoot.add(sharkFin);
 
-  // === 4. CUSTOM FLUSH BLACK REAR ROOF SPOILER (HUGS TOP REAR ROOFLINE WITH ZERO GAP!) ===
+  // === 4. FLUSH MATTE BLACK REAR ROOF SPOILER ===
   const spoilerGroup = new THREE.Group();
   spoilerGroup.position.set(0, 2.432, -3.02);
-  // Low-profile flush OEM roof-lip spoiler curving cleanly onto the rear edge above the 3rd brake light
   const spShape = new THREE.Shape();
-  spShape.moveTo(0.24, 0.000);       // front lip flush on roof top
-  spShape.quadraticCurveTo(0.08, 0.036, -0.06, 0.044); // sleek rising crown
-  spShape.lineTo(-0.15, 0.038);      // crisp trailing lip (barely 5cm past rear header, zero shelf!)
-  spShape.lineTo(-0.14, -0.012);     // tucks neatly into rear roof top lip
-  spShape.lineTo(0.02, -0.006);      // sits solidly on rear roof crown
+  spShape.moveTo(0.24, 0.000);
+  spShape.quadraticCurveTo(0.08, 0.036, -0.06, 0.044);
+  spShape.lineTo(-0.15, 0.038);
+  spShape.lineTo(-0.14, -0.012);
+  spShape.lineTo(0.02, -0.006);
   spShape.closePath();
   const spWidth = 1.56;
   const spGeo = new THREE.ExtrudeGeometry(spShape, {
@@ -464,9 +587,7 @@
   });
   spGeo.rotateY(-Math.PI / 2);
   spGeo.translate(spWidth / 2, 0, 0);
-  const spoilerMain = new THREE.Mesh(spGeo, spoilerMat);
-  spoilerGroup.add(spoilerMain);
-  // Flush contoured side cheek end-plates hugging the rear roof corners
+  spoilerGroup.add(new THREE.Mesh(spGeo, spoilerMat));
   [-1, 1].forEach(side => {
     const cap = new THREE.Mesh(new THREE.BoxGeometry(0.040, 0.056, 0.34), spoilerMat);
     cap.position.set(side * 0.785, 0.016, 0.03);
@@ -475,15 +596,32 @@
   });
   vanRoot.add(spoilerGroup);
 
-  // === 5. CUSTOM BLACK MIRRORS: SMOKED HOUSING + 3 CRISP HORIZONTAL LED STRIPS ===
+  // === 5. WHEEL ARCH FENDER FLARES (THIN FRONT ARCH + WIDER REAR ARCH ON BOTH SIDES!) ===
+  [-1, 1].forEach(side => {
+    // Front thin matte-black wheel arch contour (Z = +2.195, Y = 0.35)
+    const frontArchGeo = new THREE.TorusGeometry(0.415, 0.026, 10, 28, Math.PI * 0.96);
+    const frontArch = new THREE.Mesh(frontArchGeo, matteTrimMat);
+    frontArch.rotation.y = Math.PI / 2;
+    frontArch.position.set(side * 1.002, 0.365, 2.195);
+    frontArch.scale.set(1.02, 1.04, 0.65);
+    vanRoot.add(frontArch);
+
+    // Rear wider matte-black wheel arch flare (Z = -1.752, Y = 0.365)
+    const rearArchGeo = new THREE.TorusGeometry(0.435, 0.048, 12, 30, Math.PI * 0.98);
+    const rearArch = new THREE.Mesh(rearArchGeo, matteTrimMat);
+    rearArch.rotation.y = Math.PI / 2;
+    rearArch.position.set(side * 1.006, 0.365, -1.752);
+    rearArch.scale.set(1.04, 1.06, 0.72);
+    vanRoot.add(rearArch);
+  });
+
+  // === 6. BLACK MIRRORS: SMOKED HOUSING + 3 CRISP HORIZONTAL LED STRIPS ===
   [-1, 1].forEach(side => {
     const sigGroup = new THREE.Group();
     sigGroup.position.set(side * 1.204, 1.436, 1.868);
-    // Smoked dark bezel lens flush on outer edge of black mirror
     const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.104, 0.056), smokedLensMat);
     sigGroup.add(bezel);
     markTap(bezel, 'light', 'hazard');
-    // 3 thin crisp horizontal LED strips!
     [-0.026, 0.0, 0.026].forEach(dy => {
       const strip = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.009, 0.046), mirrorLedStripMat);
       strip.position.set(side * 0.001, dy, 0);
@@ -492,22 +630,18 @@
     vanRoot.add(sigGroup);
   });
 
-  // === 6. CUSTOM 3 LOWER SMOKED BLACK SIDE MARKERS PER SIDE WITH 1 CRISP AMBER LED BAR ===
+  // === 7. 3 LOWER SMOKED BLACK SIDE MARKERS PER SIDE WITH 1 CRISP AMBER LED BAR ===
   [-1, 1].forEach(side => {
     [1.18, -0.44, -2.56].forEach(zPos => {
       const markerGroup = new THREE.Group();
       markerGroup.position.set(side * 1.012, 0.515, zPos);
-      // Flush smoked black housing
-      const housing = new THREE.Mesh(new THREE.BoxGeometry(0.020, 0.036, 0.118), smokedLensMat);
-      markerGroup.add(housing);
-      // 1 single crisp horizontal LED light bar inside the black housing!
-      const ledBar = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.0085, 0.092), sideLedBarMat);
-      markerGroup.add(ledBar);
+      markerGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.020, 0.036, 0.118), smokedLensMat));
+      markerGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.0085, 0.092), sideLedBarMat));
       vanRoot.add(markerGroup);
     });
   });
 
-  // === 7. REAL TWIN PROJECTOR LENS HEADLIGHTS (ЛИНЗЫ!) + LED DRL + STUDIO HALOS & FLOOR CARPET ===
+  // === 8. HEADLIGHTS: TWIN PROJECTOR LENSES + LARGE AMBER TURN SIGNALS + DRL + LOWER FOGS ===
   [-1, 1].forEach(side => {
     function makeProjector(radius, x, y, z, yawRad) {
       const g = new THREE.Group();
@@ -527,32 +661,40 @@
       vanRoot.add(g);
     }
 
-    // Outer Low-Beam Projector Lens + Inner High-Beam Projector Lens (aligned to Ducato X290 headlamp sweep!)
-    makeProjector(0.044, side * 0.765, 1.118, 2.715, side * 0.34);
-    makeProjector(0.036, side * 0.605, 1.076, 2.835, side * 0.22);
+    makeProjector(0.044, side * 0.755, 1.115, 2.725, side * 0.34);
+    makeProjector(0.036, side * 0.600, 1.074, 2.840, side * 0.22);
 
-    // Optical Lens Glow Halo right on the outer projector lens (no harsh triangles!)
+    // LARGE unmistakable outer-corner front turn signal reflector + amber halo!
+    const frontTurn = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.064, 0.135), turnSignalMat);
+    frontTurn.position.set(side * 0.862, 1.148, 2.575);
+    frontTurn.rotation.y = side * 0.48;
+    frontTurn.rotation.z = -side * 0.18;
+    markTap(frontTurn, 'light', 'hazard');
+    vanRoot.add(frontTurn);
+
+    const frontTurnHalo = new THREE.Sprite(amberFlareMat);
+    frontTurnHalo.position.set(side * 0.915, 1.155, 2.615);
+    frontTurnHalo.scale.set(0.46, 0.38, 1);
+    vanRoot.add(frontTurnHalo);
+
     const hFlare = new THREE.Sprite(headFlareMat);
     hFlare.position.set(side * 0.775, 1.118, 2.775);
     hFlare.scale.set(0.68, 0.50, 1);
     vanRoot.add(hFlare);
 
-    // Swept LED DRL Light Guide Strip hugging the lower headlamp edge
     const drlCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(side * 0.505, 1.022, 2.945),
       new THREE.Vector3(side * 0.655, 1.038, 2.868),
       new THREE.Vector3(side * 0.800, 1.068, 2.755),
       new THREE.Vector3(side * 0.885, 1.105, 2.648)
     ]);
-    const drlTube = new THREE.Mesh(new THREE.TubeGeometry(drlCurve, 14, 0.0085, 8, false), drlLedMat);
-    vanRoot.add(drlTube);
+    vanRoot.add(new THREE.Mesh(new THREE.TubeGeometry(drlCurve, 14, 0.0085, 8, false), drlLedMat));
 
-    // Real Lower Bumper Round Fog Projector Lamp (crisp & visible inside lower bumper pocket!)
+    // Lower bumper round fog projector lamp
     const fogGroup = new THREE.Group();
     fogGroup.position.set(side * 0.748, 0.432, 2.885);
     fogGroup.rotation.y = side * 0.34;
-    const fogRing = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.008, 8, 20), chromeMat);
-    fogGroup.add(fogRing);
+    fogGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.008, 8, 20), chromeMat));
     const fogOptic = new THREE.Mesh(new THREE.SphereGeometry(0.038, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), fogLensMat);
     fogOptic.rotation.x = Math.PI / 2;
     fogGroup.add(fogOptic);
@@ -563,26 +705,138 @@
     fFlare.position.set(side * 0.772, 0.432, 2.945);
     fFlare.scale.set(0.50, 0.38, 1);
     vanRoot.add(fFlare);
+
+    // === REAR TAILLIGHT BRAKE & AMBER HAZARD BARS + HALO SPRITES (FIXES DIM/WHITE REAR!) ===
+    // Deep crimson LED brake light bar inside rear pillar cluster
+    const rearBrakeBar = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.34, 0.032), brakeMat);
+    rearBrakeBar.position.set(side * 0.935, 0.90, -3.092);
+    markTap(rearBrakeBar, 'light', 'brake');
+    vanRoot.add(rearBrakeBar);
+
+    const rearBrakeHalo = new THREE.Sprite(rearBrakeFlareMat);
+    rearBrakeHalo.position.set(side * 0.955, 0.90, -3.165);
+    rearBrakeHalo.scale.set(0.58, 0.78, 1);
+    vanRoot.add(rearBrakeHalo);
+
+    // Vivid amber rear hazard / turn signal LED block right in the rear cluster!
+    const rearTurnBar = new THREE.Mesh(new THREE.BoxGeometry(0.070, 0.145, 0.036), turnSignalMat);
+    rearTurnBar.position.set(side * 0.938, 1.155, -3.095);
+    markTap(rearTurnBar, 'light', 'hazard');
+    vanRoot.add(rearTurnBar);
+
+    const rearTurnHalo = new THREE.Sprite(amberFlareMat);
+    rearTurnHalo.position.set(side * 0.965, 1.155, -3.165);
+    rearTurnHalo.scale.set(0.48, 0.44, 1);
+    vanRoot.add(rearTurnHalo);
   });
 
-  // Invisible tap hitbox for lower fog bumper
+  // High-mount 3rd brake light glow halo
+  const thirdBrakeHalo = new THREE.Sprite(rearBrakeFlareMat);
+  thirdBrakeHalo.position.set(0, 2.385, -3.12);
+  thirdBrakeHalo.scale.set(0.55, 0.22, 1);
+  vanRoot.add(thirdBrakeHalo);
+
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
   markTap(addBox(vanRoot, 1.85, 0.34, 0.36, hitMat, 0, 0.44, 2.95), 'light', 'fog');
 
-  // === 8. REAL BENT DIESEL EXHAUST TAILPIPE (UNDER REAR-LEFT SIDE SILL!) ===
-  const exhaustTipPos = new THREE.Vector3(0.84, 0.21, -2.36);
-  const pipeGroup = new THREE.Group();
-  pipeGroup.position.set(0.74, 0.25, -2.26);
-  const pipeMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.24, 12), exhaustSteelMat);
-  pipeMesh.rotation.z = Math.PI / 2 - 0.26;
-  pipeMesh.rotation.y = -0.35;
-  pipeGroup.add(pipeMesh);
-  vanRoot.add(pipeGroup);
+  // === 9. DRIVER-SIDE (+X) AMG TWIN SQUARE SIDE-EXIT EXHAUST (AHEAD OF REAR-LEFT WHEEL!) ===
+  const amgExhaustGroup = new THREE.Group();
+  amgExhaustGroup.position.set(0.995, 0.235, -1.16);
+  // Subtle outward-rearward AMG angle
+  amgExhaustGroup.rotation.y = -0.22;
+  [-0.088, 0.088].forEach(dz => {
+    // Sleek brushed-chrome rectangular AMG exhaust tip shell
+    const tipOuter = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.072, 0.135), chromeMat);
+    tipOuter.position.set(0.02, 0, dz);
+    amgExhaustGroup.add(tipOuter);
+    // Deep black recessed inner exhaust bore
+    const tipBore = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.054, 0.114), exhaustBoreMat);
+    tipBore.position.set(0.092, 0, dz);
+    amgExhaustGroup.add(tipBore);
+  });
+  vanRoot.add(amgExhaustGroup);
+  // Exact world spawn points for black diesel smoke out of BOTH AMG square tips!
+  const exhaustTips = [
+    new THREE.Vector3(1.10, 0.235, -1.25),
+    new THREE.Vector3(1.10, 0.235, -1.07)
+  ];
+
+  // === 10. EASTER EGG MINI-GAME: BUMBLEBEE TRANSFORMER ROBOT RIG (5 QUICK TAPS!) ===
+  const beeYellowMat = new THREE.MeshStandardMaterial({ color: 0xf5c400, roughness: 0.34, metalness: 0.28 });
+  const beeBlackMat  = new THREE.MeshStandardMaterial({ color: 0x11151d, roughness: 0.55, metalness: 0.45 });
+  const beeMetalMat  = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.32, metalness: 0.82 });
+  const beeCyanMat   = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 3.2 });
+
+  const botRoot = new THREE.Group();
+  botRoot.visible = false;
+  scene.add(botRoot);
+
+  // Articulated Autobot Bumblebee proportions built cleanly around the chassis
+  // Legs
+  [-0.48, 0.48].forEach(sx => {
+    addBox(botRoot, 0.44, 1.35, 0.52, beeMetalMat, sx, 0.72, 0);
+    addBox(botRoot, 0.50, 0.78, 0.58, beeYellowMat, sx, 0.52, 0.05);
+    addBox(botRoot, 0.54, 0.24, 0.86, beeBlackMat, sx, 0.12, 0.16); // Boots
+    addBox(botRoot, 0.16, 0.45, 0.60, beeBlackMat, sx, 0.52, 0.06); // Racing stripe
+  });
+  // Pelvis & Abdominals
+  addBox(botRoot, 1.12, 0.44, 0.62, beeMetalMat, 0, 1.54, 0);
+  addBox(botRoot, 0.86, 0.55, 0.54, beeBlackMat, 0, 2.02, 0);
+  // Iconic Bumblebee Angled Chest Armor (front hood halves with black racing stripes!)
+  [-1, 1].forEach(s => {
+    const chest = addBox(botRoot, 0.72, 0.76, 0.62, beeYellowMat, s * 0.44, 2.58, 0.14);
+    chest.rotation.z = -s * 0.16;
+    chest.rotation.y = -s * 0.18;
+    const stripe = addBox(botRoot, 0.16, 0.77, 0.64, beeBlackMat, s * 0.42, 2.58, 0.15);
+    stripe.rotation.z = -s * 0.16;
+    stripe.rotation.y = -s * 0.18;
+    // Door-wing back plates (like Bumblebee Transformers 3!)
+    const wing = addBox(botRoot, 0.12, 1.15, 0.58, beeYellowMat, s * 0.88, 2.92, -0.42);
+    wing.rotation.z = -s * 0.38;
+    wing.rotation.y = s * 0.25;
+  });
+  // Glowing Cyan Autobot Core Reactor
+  addBox(botRoot, 0.24, 0.24, 0.20, beeCyanMat, 0, 2.55, 0.36);
+  // Bumblebee Head with Antenna Horns & Glowing Cyan Eyes
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 3.24, 0.04);
+  addBox(headGroup, 0.46, 0.48, 0.48, beeYellowMat, 0, 0, 0);
+  addBox(headGroup, 0.36, 0.26, 0.12, beeMetalMat, 0, -0.04, 0.22); // Battle mask
+  addBox(headGroup, 0.11, 0.06, 0.06, beeCyanMat, -0.10, 0.06, 0.25); // Left eye
+  addBox(headGroup, 0.11, 0.06, 0.06, beeCyanMat,  0.10, 0.06, 0.25); // Right eye
+  [-1, 1].forEach(s => {
+    const horn = addBox(headGroup, 0.08, 0.28, 0.14, beeYellowMat, s * 0.22, 0.28, -0.02);
+    horn.rotation.z = -s * 0.28;
+  });
+  botRoot.add(headGroup);
+
+  // Articulated Arms + Right Plasma Cannon!
+  const leftArm = new THREE.Group();
+  leftArm.position.set(1.18, 2.75, 0);
+  addBox(leftArm, 0.42, 0.42, 0.46, beeYellowMat, 0, 0, 0);
+  addBox(leftArm, 0.32, 0.95, 0.34, beeMetalMat, 0.08, -0.62, 0.08);
+  addBox(leftArm, 0.38, 0.48, 0.40, beeYellowMat, 0.10, -0.88, 0.12);
+  botRoot.add(leftArm);
+
+  const rightArm = new THREE.Group();
+  rightArm.position.set(-1.18, 2.75, 0);
+  addBox(rightArm, 0.42, 0.42, 0.46, beeYellowMat, 0, 0, 0);
+  addBox(rightArm, 0.32, 0.85, 0.34, beeMetalMat, -0.06, -0.52, 0.18);
+  // Glowing Cyan Plasma Stinger Cannon
+  const cannon = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.72, 16), beeBlackMat);
+  cannon.rotation.x = Math.PI / 2;
+  cannon.position.set(-0.08, -0.85, 0.48);
+  rightArm.add(cannon);
+  const cannonTip = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.08, 16), beeCyanMat);
+  cannonTip.rotation.x = Math.PI / 2;
+  cannonTip.position.set(-0.08, -0.85, 0.84);
+  rightArm.add(cannonTip);
+  botRoot.add(rightArm);
 
   let rearLeftPivot = null;
   let rearRightPivot = null;
 
-  // === 9. LOAD 6.36m EXTENDED L4H2 CLEAN CLAY GLB (13 DRAW CALLS, ZERO TEXTURES!) ===
+  // === 11. LOAD EUROPEAN LHD 6.36m GLB (SLIDING DOOR ON RIGHT -X, DOOR HARDWARE ATTACHED!) ===
   const loader = new THREE.GLTFLoader();
   loader.load('ducato_opt.glb', (gltf) => {
     const root = gltf.scene;
@@ -590,6 +844,8 @@
     vanRoot.updateMatrixWorld(true);
 
     let rRight = null, rLeft = null;
+    let rRightTrim = null, rLeftTrim = null;
+
     root.traverse((obj) => {
       if (!obj.isMesh) return;
       const n = obj.name || '';
@@ -598,89 +854,111 @@
       else if (n === 'headlight_housing') { obj.material = headlightHousingMat; markTap(obj, 'light', 'head'); }
       else if (n === 'rims_black') obj.material = steelRimBlackMat;
       else if (n === 'hubcaps_silver') obj.material = silverCapMat;
-      else if (n === 'trim_dark' || n === 'foglights') obj.material = matteTrimMat;
-      else if (n === 'hazards') { obj.material = hazardMat; markTap(obj, 'light', 'hazard'); }
+      else if (n === 'trim_dark') obj.material = matteTrimMat;
+      else if (n === 'hazards') { obj.material = turnSignalMat; markTap(obj, 'light', 'hazard'); }
       else if (n === 'brakelights') { obj.material = brakeMat; markTap(obj, 'light', 'brake'); }
       else if (n === 'mirrors') { obj.material = matteTrimMat; markTap(obj, 'light', 'hazard'); }
       else if (n === 'rear_door_right') { obj.material = clayBodyMat; markTap(obj, 'door', 'rear'); rRight = obj; }
       else if (n === 'rear_door_left') { obj.material = clayBodyMat; markTap(obj, 'door', 'rear'); rLeft = obj; }
+      else if (n === 'rear_door_right_trim') { obj.material = matteTrimMat; rRightTrim = obj; }
+      else if (n === 'rear_door_left_trim') { obj.material = matteTrimMat; rLeftTrim = obj; }
       else obj.material = clayBodyMat;
     });
 
-    // Properly hinged rear doors (hinge on outer vertical seam -> swing OUTWARD away from van!)
-    function createDoorPivot(doorNode, hingeSide) {
+    function createDoorPivot(doorNode, trimNode, hingeSide) {
       if (!doorNode || !doorNode.parent) return null;
       const wb = new THREE.Box3().setFromObject(doorNode);
       const hingeWorld = new THREE.Vector3(
         hingeSide < 0 ? wb.min.x : wb.max.x,
         (wb.min.y + wb.max.y) * 0.5,
-        wb.min.z // exact exterior hinge pin at rear edge!
+        wb.min.z
       );
       const pivot = new THREE.Group();
       pivot.position.copy(hingeWorld);
       vanRoot.add(pivot);
       pivot.updateMatrixWorld(true);
       pivot.attach(doorNode);
+      if (trimNode) pivot.attach(trimNode); // Handle & plate frame now swing WITH the doors!
       return pivot;
     }
-    rearRightPivot = createDoorPivot(rRight, -1); // X < 0 -> +rotation.y swings OUTWARD!
-    rearLeftPivot = createDoorPivot(rLeft, 1);    // X > 0 -> -rotation.y swings OUTWARD!
-    wake(20);
+
+    rearRightPivot = createDoorPivot(rRight, rRightTrim, -1); // -X right door + plate frame
+    rearLeftPivot  = createDoorPivot(rLeft,  rLeftTrim,   1); // +X left door + handle
+
+    // Attach custom Czech Rear License Plate "5SB 657" DIRECTLY onto rearRightPivot so it swings OPEN with the door!
+    if (rearRightPivot) {
+      const plateMat = new THREE.MeshStandardMaterial({
+        map: makeCzechPlateTex(), roughness: 0.32, metalness: 0.12
+      });
+      const plateMesh = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.125, 0.014), plateMat);
+      plateMesh.position.set(-0.424, 0.855, -3.094);
+      plateMesh.rotation.y = Math.PI; // Faces rearward (-Z) cleanly!
+      vanRoot.add(plateMesh);
+      vanRoot.updateMatrixWorld(true);
+      rearRightPivot.attach(plateMesh);
+    }
+
+    wake(24);
   }, undefined, (err) => {
     showFallback('Model load error: ' + err);
   });
 
-  // === 10. REAL VOLUMETRIC DIESEL EXHAUST SMOKE SYSTEM (SPRITE CLOUDS FROM ACTUAL TAILPIPE!) ===
+  // === 12. REAL BLACK DIESEL EXHAUST SMOKE SYSTEM (TWIN AMG SIDE PIPES!) ===
   const smokeParticles = [];
   function spawnSmoke(intensity) {
-    // Rich visible billowing diesel smoke (clearly readable against dark studio background!)
-    const shade = intensity > 0.55 ? 0x6b7482 : (intensity > 0.25 ? 0x8a95a6 : 0xa5b1c2);
-    const mat = new THREE.SpriteMaterial({
-      map: smokeTex,
-      color: shade,
-      transparent: true,
-      opacity: intensity > 0.55 ? 0.62 : (intensity > 0.25 ? 0.44 : 0.26),
-      depthWrite: false
-    });
-    const sp = new THREE.Sprite(mat);
-    const startScale = 0.18 + intensity * 0.14;
-    sp.scale.set(startScale, startScale, 1);
-    sp.position.set(
-      exhaustTipPos.x + (Math.random() - 0.5) * 0.04,
-      exhaustTipPos.y + (Math.random() - 0.5) * 0.03,
-      exhaustTipPos.z + (Math.random() - 0.5) * 0.04
-    );
-    sp.userData = {
-      vx: 0.012 + intensity * 0.018 + (Math.random() - 0.5) * 0.008,
-      vy: 0.008 + intensity * 0.014 + Math.random() * 0.008,
-      vz: -(0.022 + intensity * 0.042),
-      grow: 1.028 + intensity * 0.012,
-      life: 1.0,
-      decay: 0.014 + Math.random() * 0.006,
-      baseOpacity: mat.opacity
-    };
-    scene.add(sp);
-    smokeParticles.push(sp);
+    // Pure black diesel soot cloud on rev/crank; subtle compact dark wisp on calm idle!
+    const count = intensity > 0.65 ? 2 : 1;
+    for (let k = 0; k < count; k++) {
+      const tip = exhaustTips[(Math.random() < 0.5) ? 0 : 1];
+      const mat = new THREE.SpriteMaterial({
+        map: blackSmokeTex,
+        color: intensity > 0.55 ? 0x050608 : 0x1a1e26,
+        transparent: true,
+        opacity: intensity > 0.65 ? 0.88 : (intensity > 0.30 ? 0.58 : 0.24),
+        depthWrite: false
+      });
+      const sp = new THREE.Sprite(mat);
+      const startScale = intensity > 0.65 ? (0.24 + Math.random() * 0.14) : (0.11 + intensity * 0.10);
+      sp.scale.set(startScale, startScale, 1);
+      sp.position.set(
+        tip.x + (Math.random() - 0.5) * 0.04,
+        tip.y + (Math.random() - 0.5) * 0.025,
+        tip.z + (Math.random() - 0.5) * 0.04
+      );
+      sp.userData = {
+        vx: 0.022 + intensity * 0.044 + (Math.random() - 0.5) * 0.012, // jets outward from driver-side AMG tips!
+        vy: 0.008 + intensity * 0.018 + Math.random() * 0.009,
+        vz: -(0.018 + intensity * 0.036 + (Math.random() - 0.5) * 0.010),
+        grow: intensity > 0.65 ? 1.044 : 1.024,
+        life: 1.0,
+        decay: intensity > 0.65 ? (0.011 + Math.random() * 0.005) : (0.018 + Math.random() * 0.006),
+        baseOpacity: mat.opacity
+      };
+      scene.add(sp);
+      smokeParticles.push(sp);
+    }
   }
 
+  // Default camera: yaw = +0.66 -> DRIVER SIDE (+X) FACES CAMERA SO AMG EXHAUST IS VISIBLE!
   const state = {
-    yaw: -0.66, pitch: 0.19, dist: 8.8,
-    targetYaw: -0.66, targetPitch: 0.19, targetDist: 8.8,
+    yaw: 0.66, pitch: 0.19, dist: 8.8,
+    targetYaw: 0.66, targetPitch: 0.19, targetDist: 8.8,
     doors: { rear: false },
     lights: { head: false, fog: false, brake: false, hazard: false },
     engineRunning: false,
     crankStart: 0,
     revving: false,
-    revStart: 0
+    revStart: 0,
+    transformerMode: false,
+    transformProgress: 0.0 // 0 = Ducato Van, 1 = Bumblebee Autobot!
   };
 
   function startEngine() {
     state.engineRunning = true;
     state.crankStart = performance.now();
     showToast('2.3 MultiJet • двигатель запущен');
-    // Immediate startup diesel puff burst from exhaust tailpipe!
-    for (let i = 0; i < 6; i++) spawnSmoke(0.85);
-    wake(120);
+    for (let i = 0; i < 8; i++) spawnSmoke(0.88);
+    wake(130);
   }
 
   function stopEngine() {
@@ -688,6 +966,22 @@
     state.revving = false;
     showToast('Двигатель • заглушен');
     wake(60);
+  }
+
+  function toggleTransformer() {
+    state.transformerMode = !state.transformerMode;
+    if (state.transformerMode) {
+      showToast('AUTOBOT • ТРАНСФОРМАЦИЯ!');
+      state.targetYaw = 0.25;
+      state.targetPitch = 0.14;
+      state.targetDist = 9.4;
+    } else {
+      showToast('FIAT DUCATO L4H2 • СБОРКА');
+      state.targetYaw = 0.66;
+      state.targetPitch = 0.19;
+      state.targetDist = 8.8;
+    }
+    wake(140);
   }
 
   window.DucatoAPI = {
@@ -706,6 +1000,9 @@
       if (state.engineRunning) stopEngine();
       else startEngine();
     },
+    toggleTransformer() {
+      toggleTransformer();
+    },
     syncState(engine, head, fog, hazard, rear) {
       state.engineRunning = !!engine;
       if (state.engineRunning && state.crankStart === 0) state.crankStart = performance.now() - 2000;
@@ -719,9 +1016,10 @@
       if (!state.engineRunning) startEngine();
       state.revving = true;
       state.revStart = performance.now();
-      for (let i = 0; i < 8; i++) spawnSmoke(0.95);
-      setTimeout(() => { state.revving = false; }, 1400);
-      wake(120);
+      showToast('2.3 MultiJet • газ в пол!');
+      for (let i = 0; i < 14; i++) spawnSmoke(0.98);
+      setTimeout(() => { state.revving = false; }, 1600);
+      wake(140);
     },
     setCamera(yaw, pitch, dist) {
       if (typeof yaw === 'number') state.yaw = state.targetYaw = yaw;
@@ -730,7 +1028,7 @@
       wake(25);
     },
     resetCamera() {
-      state.targetYaw = -0.66; state.targetPitch = 0.19; state.targetDist = 8.8;
+      state.targetYaw = 0.66; state.targetPitch = 0.19; state.targetDist = 8.8;
       wake(55);
     },
     resize() { ensureSize(); wake(10); },
@@ -745,16 +1043,38 @@
     }
   };
 
-  // Direct Tap Raycasting + Smooth 360 Orbit + Pinch Zoom + Long-Press Realistic Diesel Start/Rev
+  // Touch Interaction + 5-Tap Bumblebee Easter Egg!
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
   const activePointers = new Map();
   let dragging = false, didLongPress = false;
-  let startX = 0, startY = 0, lastX = 0, lastY = 0, downTime = 0, lastTapTime = 0;
+  let startX = 0, startY = 0, lastX = 0, lastY = 0, downTime = 0;
   let holdTimer = null, pinchStartDist = 0, pinchStartCamDist = 8.8;
+  let rapidTapCount = 0, lastRapidTapTime = 0;
   const dom = renderer.domElement;
 
   function handleTap(clientX, clientY) {
+    const now = performance.now();
+    // If already transformed into Bumblebee, any tap transforms back!
+    if (state.transformerMode) {
+      toggleTransformer();
+      rapidTapCount = 0;
+      return;
+    }
+
+    // Track 5 rapid taps anywhere on the van -> Bumblebee Transformation Easter Egg!
+    if (now - lastRapidTapTime < 700) {
+      rapidTapCount++;
+    } else {
+      rapidTapCount = 1;
+    }
+    lastRapidTapTime = now;
+    if (rapidTapCount >= 5) {
+      rapidTapCount = 0;
+      toggleTransformer();
+      return;
+    }
+
     const rect = dom.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
@@ -766,15 +1086,6 @@
       if (act) {
         if (act.type === 'door') window.DucatoAPI.toggleDoor(act.key);
         else if (act.type === 'light') window.DucatoAPI.toggleLight(act.key);
-      }
-    } else {
-      const now = performance.now();
-      if (now - lastTapTime < 340) {
-        window.DucatoAPI.resetCamera();
-        showToast('Камера сброшена');
-        lastTapTime = 0;
-      } else {
-        lastTapTime = now;
       }
     }
   }
@@ -788,16 +1099,16 @@
       startX = lastX = e.clientX; startY = lastY = e.clientY;
       clearTimeout(holdTimer);
       holdTimer = setTimeout(() => {
-        if (activePointers.size === 1 && !dragging) {
+        if (activePointers.size === 1 && !dragging && !state.transformerMode) {
           didLongPress = true;
           if (!state.engineRunning) {
             startEngine();
           } else {
-            // Holding while already running revs the diesel & rolls exhaust smoke!
             state.revving = true;
             state.revStart = performance.now();
-            showToast('2.3 MultiJet • перегазовка');
-            wake(90);
+            showToast('2.3 MultiJet • газ в пол!');
+            for (let i = 0; i < 8; i++) spawnSmoke(0.96);
+            wake(110);
           }
         }
       }, 420);
@@ -813,7 +1124,6 @@
     if (!activePointers.has(e.pointerId)) return;
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     wake(45);
-
     if (activePointers.size === 2) {
       const pts = Array.from(activePointers.values());
       const curDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -822,7 +1132,6 @@
       }
       return;
     }
-
     const dx = e.clientX - lastX, dy = e.clientY - lastY;
     if (!dragging && Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
       dragging = true; clearTimeout(holdTimer); state.revving = false;
@@ -871,10 +1180,11 @@
     state.pitch = lerp(state.pitch, state.targetPitch, 0.14);
     state.dist = lerp(state.dist, state.targetDist, 0.12);
 
-    // Exact FOV trigonometry for both full-screen portrait (Pixel 10a ~0.45) and landscape head units (~1.8)
     const aspectScale = camera.aspect < 1.32 ? (1.32 / Math.max(camera.aspect, 0.38)) : 1.0;
     const effDist = state.dist * aspectScale;
-    const lookY = camera.aspect < 0.85 ? 0.55 : 1.05;
+    const lookY = state.transformProgress > 0.4
+      ? (camera.aspect < 0.85 ? 1.55 : 1.75)
+      : (camera.aspect < 0.85 ? 0.55 : 1.05);
 
     camera.position.set(
       Math.sin(state.yaw) * Math.cos(state.pitch) * effDist,
@@ -883,43 +1193,68 @@
     );
     camera.lookAt(0, lookY, 0.0);
 
-    // FIXED: Proper outward 112-deg rear door swing (zero body clipping!)
+    // Bumblebee Transformation Animation
+    const targetTp = state.transformerMode ? 1.0 : 0.0;
+    state.transformProgress = lerp(state.transformProgress, targetTp, 0.085);
+    const tp = state.transformProgress;
+    if (tp > 0.005) {
+      vanRoot.visible = tp < 0.65;
+      botRoot.visible = tp > 0.28;
+      // Van rises, spins & shrinks smoothly into the unfolding Autobot!
+      const vanScale = Math.max(0.01, 1.0 - tp * 1.15);
+      vanRoot.scale.set(vanScale, vanScale, vanScale);
+      vanRoot.position.y = tp * 1.4;
+      vanRoot.rotation.y = tp * Math.PI * 1.5;
+
+      const botScale = Math.min(1.0, Math.max(0.01, (tp - 0.25) / 0.75));
+      botRoot.scale.set(botScale, botScale, botScale);
+      botRoot.rotation.y = (1.0 - botScale) * -Math.PI + Math.sin(t * 1.4) * 0.06;
+      botRoot.position.y = Math.sin(t * 2.2) * 0.04 * botScale;
+      leftArm.rotation.x = Math.sin(t * 2.0) * 0.12;
+      rightArm.rotation.x = -0.35 + Math.sin(t * 2.5) * 0.08;
+      cyberRingMat.opacity = Math.sin(tp * Math.PI) * 0.75 + (tp > 0.9 ? 0.25 : 0);
+      cyberRing.rotation.z = t * 1.6;
+    } else {
+      vanRoot.visible = true;
+      botRoot.visible = false;
+      vanRoot.scale.set(1, 1, 1);
+      vanRoot.rotation.y = 0;
+      cyberRingMat.opacity = 0;
+    }
+
+    // Rear doors swing outward cleanly WITH attached handle, plate frame, and 5SB 657 plate!
     if (rearRightPivot) rearRightPivot.rotation.y = lerp(rearRightPivot.rotation.y, state.doors.rear ? 1.95 : 0, 0.14);
     if (rearLeftPivot)  rearLeftPivot.rotation.y  = lerp(rearLeftPivot.rotation.y,  state.doors.rear ? -1.95 : 0, 0.14);
 
-    // Realistic Diesel Engine Startup, Calm Idle & Rev (subtle chassis torque, real exhaust smoke!)
-    if (state.engineRunning) {
+    // Diesel Engine Startup, Calm Idle & Black Soot Rev Cloud from AMG Side Pipes
+    if (state.engineRunning && tp < 0.2) {
       const sinceCrank = (now - state.crankStart) / 1000;
       if (sinceCrank < 0.65) {
-        // Brief realistic diesel starter crank pulse
         const decay = 1.0 - sinceCrank / 0.65;
         vanRoot.rotation.z = Math.sin(t * 22) * 0.0055 * decay;
         vanRoot.position.y = Math.sin(t * 28) * 0.003 * decay;
-        if (now - lastSmoke > 70) { spawnSmoke(0.82); lastSmoke = now; }
+        if (now - lastSmoke > 55) { spawnSmoke(0.88); lastSmoke = now; }
       } else if (state.revving) {
-        // Smooth diesel torque lean + rolling dark diesel exhaust plume
-        vanRoot.rotation.z = lerp(vanRoot.rotation.z, 0.008 + Math.sin(t * 18) * 0.0025, 0.18);
+        vanRoot.rotation.z = lerp(vanRoot.rotation.z, 0.0085 + Math.sin(t * 18) * 0.0025, 0.18);
         vanRoot.position.y = Math.sin(t * 24) * 0.002;
-        if (now - lastSmoke > 55) { spawnSmoke(0.92); lastSmoke = now; }
+        if (now - lastSmoke > 38) { spawnSmoke(0.96); lastSmoke = now; }
       } else {
-        // Calm diesel idle hum + gentle exhaust wisps
         vanRoot.rotation.z = lerp(vanRoot.rotation.z, Math.sin(t * 14) * 0.0010, 0.14);
         vanRoot.position.y = Math.sin(t * 18) * 0.0008;
-        if (now - lastSmoke > 260) { spawnSmoke(0.22); lastSmoke = now; }
+        if (now - lastSmoke > 360) { spawnSmoke(0.18); lastSmoke = now; }
       }
-    } else {
+    } else if (tp < 0.01) {
       vanRoot.rotation.z = lerp(vanRoot.rotation.z, 0, 0.15);
       vanRoot.position.y = lerp(vanRoot.position.y, 0, 0.15);
     }
 
-    // Update soft volumetric diesel smoke puffs
     for (let i = smokeParticles.length - 1; i >= 0; i--) {
       const p = smokeParticles[i];
       p.position.x += p.userData.vx;
       p.position.y += p.userData.vy;
       p.position.z += p.userData.vz;
-      p.userData.vx *= 0.992;
-      p.userData.vz *= 0.992;
+      p.userData.vx *= 0.988;
+      p.userData.vz *= 0.990;
       const sc = p.scale.x * p.userData.grow;
       p.scale.set(sc, sc, 1);
       p.userData.life -= p.userData.decay;
@@ -931,26 +1266,29 @@
       }
     }
 
-    // Realistic Lights: Projector Lenses + Swept LED DRL + 3-Strip Mirror LEDs + 1-Strip Smoked Side Markers
+    // Vivid Lights: Projectors + DRL + Big Front/Rear Amber Hazards + Deep Ruby Rear Brakes!
     const blink = Math.floor(t * 2.4) % 2 === 0;
     const headOn = state.lights.head;
     const fogOn = state.lights.fog;
     const drlOn = state.engineRunning || headOn;
     const markersOn = state.engineRunning || headOn || fogOn;
+    const brakeOn = state.lights.brake || headOn || state.engineRunning;
     const hazardBlink = state.lights.hazard && blink;
 
     projectorLensMat.emissiveIntensity = lerp(projectorLensMat.emissiveIntensity, headOn ? 3.2 : (drlOn ? 0.45 : 0.14), 0.20);
     drlLedMat.emissiveIntensity = lerp(drlLedMat.emissiveIntensity, drlOn ? 2.6 : 0.12, 0.18);
     fogLensMat.emissiveIntensity = lerp(fogLensMat.emissiveIntensity, fogOn ? 2.8 : 0.10, 0.20);
-    brakeMat.emissiveIntensity = lerp(brakeMat.emissiveIntensity, state.lights.brake ? 2.8 : (markersOn ? 0.55 : 0.16), 0.20);
 
-    // Smoked 3-strip mirror LEDs & turn signals
-    mirrorLedStripMat.emissiveIntensity = hazardBlink ? 3.6 : 0.06;
-    hazardMat.emissiveIntensity = hazardBlink ? 3.2 : 0.08;
-    // Smoked 1-strip lower side LED bars (steady warm amber on ignition/lights, bright flash on hazards)
-    sideLedBarMat.emissiveIntensity = hazardBlink ? 3.4 : (markersOn ? 2.1 : 0.08);
+    // Rich crimson rear tail/brake lights + glowing red rear halo (kept saturated under ACES tone mapping)
+    brakeMat.emissiveIntensity = lerp(brakeMat.emissiveIntensity, state.lights.brake ? 1.55 : (brakeOn ? 0.78 : 0.24), 0.20);
+    rearBrakeFlareMat.opacity = lerp(rearBrakeFlareMat.opacity, state.lights.brake ? 0.78 : (brakeOn ? 0.36 : 0.0), 0.18);
 
-    // Soft optical lens halos & smooth feathered floor light carpets (zero hard triangles!)
+    // Big vivid front + mirror 3-strip + rear hazards!
+    mirrorLedStripMat.emissiveIntensity = hazardBlink ? 3.8 : 0.06;
+    turnSignalMat.emissiveIntensity = hazardBlink ? 4.2 : 0.12;
+    amberFlareMat.opacity = hazardBlink ? 0.88 : 0.0;
+    sideLedBarMat.emissiveIntensity = hazardBlink ? 3.6 : (markersOn ? 2.2 : 0.08);
+
     headFlareMat.opacity = lerp(headFlareMat.opacity, headOn ? 0.82 : 0.0, 0.16);
     fogFlareMat.opacity = lerp(fogFlareMat.opacity, fogOn ? 0.78 : 0.0, 0.16);
     floorHeadPoolMat.opacity = lerp(floorHeadPoolMat.opacity, headOn ? 0.88 : (drlOn ? 0.20 : 0.0), 0.14);
@@ -966,6 +1304,8 @@
       state.engineRunning ||
       state.revving ||
       state.lights.hazard ||
+      state.transformerMode ||
+      Math.abs(state.transformProgress - targetTp) > 0.005 ||
       doorMoving ||
       smokeParticles.length > 0 ||
       Math.abs(state.yaw - state.targetYaw) > 0.001 ||
@@ -980,35 +1320,37 @@
     }
   }
 
-  // Optional URL preview presets (?preset=front_lit | side | rear_open) for automated multi-angle visual QA
+  // Optional URL preview presets for automated visual QA
   const preset = urlParams.get('preset');
-  if (preset === 'front_lit') {
-    state.yaw = state.targetYaw = -0.60;
-    state.pitch = state.targetPitch = 0.17;
+  if (preset === 'driver_lit') {
+    state.yaw = state.targetYaw = 0.66;
+    state.pitch = state.targetPitch = 0.18;
     state.dist = state.targetDist = 8.4;
     state.lights.head = true;
     state.lights.fog = true;
     state.lights.hazard = true;
     state.engineRunning = true;
-    state.crankStart = performance.now() - 2000;
-  } else if (preset === 'side') {
-    state.yaw = state.targetYaw = -1.56;
-    state.pitch = state.targetPitch = 0.13;
-    state.dist = state.targetDist = 9.4;
-    state.engineRunning = true;
-    state.crankStart = performance.now() - 2000;
-  } else if (preset === 'rear_open') {
-    state.yaw = state.targetYaw = 2.40;
-    state.pitch = state.targetPitch = 0.21;
-    state.dist = state.targetDist = 8.4;
-    state.doors.rear = true;
-    state.engineRunning = true;
     state.revving = true;
     state.crankStart = performance.now() - 2000;
-    for (let i = 0; i < 10; i++) spawnSmoke(0.92);
+    for (let i = 0; i < 12; i++) spawnSmoke(0.95);
+  } else if (preset === 'rear_open') {
+    state.yaw = state.targetYaw = -2.42;
+    state.pitch = state.targetPitch = 0.20;
+    state.dist = state.targetDist = 8.5;
+    state.doors.rear = true;
+    state.lights.brake = true;
+    state.lights.hazard = true;
+    state.engineRunning = true;
+    state.crankStart = performance.now() - 2000;
+  } else if (preset === 'bumblebee') {
+    state.transformerMode = true;
+    state.transformProgress = 0.99;
+    state.yaw = state.targetYaw = 0.28;
+    state.pitch = state.targetPitch = 0.14;
+    state.dist = state.targetDist = 9.0;
   }
 
-  wake(24);
+  wake(28);
 })();
 </script>
 </body>

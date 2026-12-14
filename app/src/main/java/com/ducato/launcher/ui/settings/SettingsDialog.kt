@@ -23,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -343,6 +344,62 @@ fun RivianSettingsScreen(
                                 if (style == WallpaperStyle.CUSTOM_IMAGE) onPickWallpaperImage()
                                 onUpdateSettings(settings.copy(wallpaperStyle = style))
                             }
+                        )
+                    }
+                }
+
+                if (settings.wallpaperStyle == WallpaperStyle.CUSTOM_GRADIENT) {
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
+                    val gradientSwatches = remember {
+                        listOf(
+                            0xFF0A1428L, // Полуночный синий (как на превью)
+                            0xFFFFFFFFL, // Белый
+                            0xFFE2E8F0L, // Светло-серебристый
+                            0xFFDC2626L, // Красный
+                            0xFF754233L, // Медный закат (как на превью)
+                            0xFFE8A838L, // Янтарный
+                            0xFF10B981L, // Изумрудный
+                            0xFF2563EBL, // Синий
+                            0xFF7C3AEDL, // Фиолетовый
+                            0xFF080A0FL  // Глубокий чёрный
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Live preview bar of the 3-stop gradient
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        0.0f to Color(settings.gradientTopHex),
+                                        0.55f to Color(settings.gradientMidHex),
+                                        1.0f to Color(settings.gradientBotHex)
+                                    )
+                                )
+                                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                        )
+                        GradientColorRow(
+                            label = "Верх (небо)",
+                            selectedHex = settings.gradientTopHex,
+                            swatches = gradientSwatches,
+                            onSelect = { onUpdateSettings(settings.copy(gradientTopHex = it)) }
+                        )
+                        GradientColorRow(
+                            label = "Середина (горизонт)",
+                            selectedHex = settings.gradientMidHex,
+                            swatches = gradientSwatches,
+                            onSelect = { onUpdateSettings(settings.copy(gradientMidHex = it)) }
+                        )
+                        GradientColorRow(
+                            label = "Низ (пол)",
+                            selectedHex = settings.gradientBotHex,
+                            swatches = gradientSwatches,
+                            onSelect = { onUpdateSettings(settings.copy(gradientBotHex = it)) }
                         )
                     }
                 }
@@ -667,5 +724,38 @@ private fun RivianSelectPill(
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GradientColorRow(
+    label: String,
+    selectedHex: Long,
+    swatches: List<Long>,
+    onSelect: (Long) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, color = RivianMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            swatches.forEach { hex ->
+                val isSel = selectedHex == hex
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color(hex))
+                        .border(
+                            width = if (isSel) 2.5.dp else 1.dp,
+                            color = if (isSel) RivianAmber else Color.White.copy(alpha = 0.25f),
+                            shape = CircleShape
+                        )
+                        .clickable { onSelect(hex) }
+                )
+            }
+        }
     }
 }

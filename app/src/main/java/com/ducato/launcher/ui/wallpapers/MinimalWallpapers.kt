@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import com.ducato.launcher.model.WallpaperStyle
 import kotlin.math.PI
 import kotlin.math.sin
@@ -21,12 +22,48 @@ import kotlin.random.Random
  * with ZERO hard horizontal dividers.
  */
 @Composable
-fun MinimalWallpaperCanvas(style: WallpaperStyle, modifier: Modifier = Modifier) {
+fun MinimalWallpaperCanvas(
+    style: WallpaperStyle,
+    modifier: Modifier = Modifier,
+    gradientTopHex: Long = 0xFF0A1428L,
+    gradientMidHex: Long = 0xFF754233L,
+    gradientBotHex: Long = 0xFF080A0FL
+) {
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
 
         when (style) {
+            // 3-stop customizable atmospheric horizon gradient (default: Midnight Navy -> Terracotta Horizon -> Deep Black)
+            WallpaperStyle.CUSTOM_GRADIENT -> {
+                val cTop = Color(gradientTopHex)
+                val cMid = Color(gradientMidHex)
+                val cBot = Color(gradientBotHex)
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.00f to cTop,
+                        0.32f to lerp(cTop, cMid, 0.14f),
+                        0.56f to lerp(cTop, cMid, 0.58f),
+                        0.72f to cMid,
+                        0.87f to lerp(cMid, cBot, 0.68f),
+                        1.00f to cBot
+                    )
+                )
+                // Soft atmospheric studio horizon glow matching the preview backdrop
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            cMid.copy(alpha = 0.34f),
+                            cMid.copy(alpha = 0.12f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.50f, h * 0.68f),
+                        radius = maxOf(w, h) * 0.72f
+                    ),
+                    radius = maxOf(w, h) * 0.72f,
+                    center = Offset(w * 0.50f, h * 0.68f)
+                )
+            }
             // Infinite Tesla V12 dark automotive studio cyclorama with overhead softbox & subtle floor sheen
             WallpaperStyle.SOLID_DARK -> {
                 drawRect(

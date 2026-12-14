@@ -17,6 +17,7 @@ enum class TileSortMode(val title: String) {
 
 enum class WallpaperStyle(val title: String) {
     SOLID_DARK("Студия (Tesla)"),
+    CUSTOM_GRADIENT("Градиент (3 цвета)"),
     ALPINE_DUSK("Альпы (Rivian)"),
     MINIMAL_LINES("Топография"),
     MINIMAL_SQUARES("Сетка студии"),
@@ -50,11 +51,12 @@ enum class ServicePartType(
     val defaultIntervalKm: Int,
     val highlightColorHex: Long
 ) {
-    ENGINE_OIL("engine_oil", "Масло ДВС", 10_000, 0xFFE8A838),
-    TIMING_BELT("timing_belt", "Ремень ГРМ", 90_000, 0xFFF59E0B),
-    COOLANT("coolant", "Антифриз", 60_000, 0xFFEC4899),
-    GEARBOX_OIL("gearbox_oil", "Масло КПП", 60_000, 0xFFD97706),
-    POWER_STEERING("power_steering", "Масло ГУР", 60_000, 0xFFEF4444),
+    ENGINE_OIL("engine_oil", "Масло ДВС", 10_000, 0xFFFACC15),
+    TIMING_BELT("timing_belt", "Ремень ГРМ", 100_000, 0xFFF59E0B),
+    COOLANT("coolant", "Антифриз", 100_000, 0xFFFF4FA3),
+    GEARBOX_OIL("gearbox_oil", "Масло КПП", 100_000, 0xFFFACC15),
+    POWER_STEERING("power_steering", "Масло ГУР", 80_000, 0xFFFACC15),
+    GLOW_PLUGS("glow_plugs", "Свечи накала", 100_000, 0xFFF97316),
     SHOCKS("shocks", "Амортизаторы", 80_000, 0xFF38BDF8),
     SPRINGS("springs", "Пружины", 120_000, 0xFF34D399),
     LIGHTS("lights", "Лампы / Свет", 0, 0xFFFDE047),
@@ -95,14 +97,17 @@ data class LauncherSettings(
     val fuelTankCapacityLiters: Float = 120f,
     val activeObdPids: List<ObdPid> = listOf(
         ObdPid.COOLANT_TEMP,
-        ObdPid.OIL_TEMP,
         ObdPid.FUEL_LITERS,
         ObdPid.INTAKE_TEMP,
         ObdPid.BATTERY_VOLT
     ),
+    val oilPidRemovedV5: Boolean = true,
     val tileOpacity: Float = 0.72f,
     val tileBlurEnabled: Boolean = true,
-    val wallpaperStyle: WallpaperStyle = WallpaperStyle.SOLID_DARK,
+    val wallpaperStyle: WallpaperStyle = WallpaperStyle.CUSTOM_GRADIENT,
+    val gradientTopHex: Long = 0xFF0A1428L,
+    val gradientMidHex: Long = 0xFF754233L,
+    val gradientBotHex: Long = 0xFF080A0FL,
     val customWallpaperUri: String? = null,
     val sortMode: TileSortMode = TileSortMode.MANUAL,
     val githubRepoForOta: String = "andrewu1337-hub/DucatoLauncher"
