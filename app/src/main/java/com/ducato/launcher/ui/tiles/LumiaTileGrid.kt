@@ -66,7 +66,7 @@ fun LiquidGlassDock(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 10.dp)
             .pointerInput(Unit) {
                 var dragAccum = 0f
                 detectVerticalDragGestures(
@@ -84,7 +84,7 @@ fun LiquidGlassDock(
     ) {
         Row(
             modifier = Modifier
-                .widthIn(max = 520.dp)
+                .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .clip(dockShape)
                 .background(
@@ -100,7 +100,7 @@ fun LiquidGlassDock(
                     brush = Brush.verticalGradient(listOf(GlassBorderTop, GlassBorderBot)),
                     shape = dockShape
                 )
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+                .padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -108,7 +108,7 @@ fun LiquidGlassDock(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(56.dp)
+                        .height(66.dp)
                         .clickable(onClick = onOpenDrawer),
                     contentAlignment = Alignment.Center
                 ) {
@@ -122,16 +122,16 @@ fun LiquidGlassDock(
             } else {
                 Row(
                     modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     favoriteApps.forEach { tile ->
                         key(tile.id) {
                             Box(
                                 modifier = Modifier
-                                    .width(58.dp)
-                                    .height(56.dp)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .weight(1f)
+                                    .height(68.dp)
+                                    .clip(RoundedCornerShape(18.dp))
                                     .combinedClickable(
                                         onClick = { onLaunchTile(tile) },
                                         onLongClick = { onEditTile(tile) }
@@ -141,7 +141,7 @@ fun LiquidGlassDock(
                                 GlassAppIcon(
                                     tile = tile,
                                     iconBitmap = appIcons[tile.packageName],
-                                    size = 52.dp
+                                    size = 62.dp
                                 )
                             }
                         }
@@ -152,20 +152,19 @@ fun LiquidGlassDock(
             // Razor-thin vertical Rivian hairline separator
             Box(
                 modifier = Modifier
-                    .padding(horizontal = 6.dp)
+                    .padding(horizontal = 5.dp)
                     .width(1.dp)
-                    .height(34.dp)
+                    .height(42.dp)
                     .background(Color.White.copy(alpha = 0.14f))
             )
 
-            // Crisp All Apps & Widgets Grid Trigger
+            // Crisp All Apps & Widgets Grid Trigger (+30% larger!)
             Box(
                 modifier = Modifier
-                    .width(54.dp)
-                    .height(56.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .size(62.dp)
+                    .clip(RoundedCornerShape(18.dp))
                     .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
                     .clickable(onClick = onOpenDrawer),
                 contentAlignment = Alignment.Center
             ) {
@@ -173,7 +172,7 @@ fun LiquidGlassDock(
                     imageVector = Icons.Default.Apps,
                     contentDescription = "Все приложения",
                     tint = GlassText,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(30.dp)
                 )
             }
         }
@@ -792,8 +791,8 @@ private fun GlassAppIcon(
                     bitmap = iconBitmap,
                     contentDescription = tile.customLabel,
                     modifier = Modifier
-                        .size(size * 0.84f)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(size * 0.94f)
+                        .clip(RoundedCornerShape(14.dp))
                 )
             }
             else -> {

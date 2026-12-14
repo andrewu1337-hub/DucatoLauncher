@@ -27,41 +27,47 @@ fun MinimalWallpaperCanvas(
     modifier: Modifier = Modifier,
     gradientTopHex: Long = 0xFF0A1428L,
     gradientMidHex: Long = 0xFF754233L,
-    gradientBotHex: Long = 0xFF080A0FL
+    gradientBotHex: Long = 0xFF080A0FL,
+    gradientTopPct: Float = 0.34f,
+    gradientMidPct: Float = 0.68f,
+    gradientBotPct: Float = 0.90f
 ) {
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
 
         when (style) {
-            // 3-stop customizable atmospheric horizon gradient (default: Midnight Navy -> Terracotta Horizon -> Deep Black)
+            // 3-stop customizable atmospheric horizon gradient with user-configurable vertical % stops
             WallpaperStyle.CUSTOM_GRADIENT -> {
                 val cTop = Color(gradientTopHex)
                 val cMid = Color(gradientMidHex)
                 val cBot = Color(gradientBotHex)
+                val sTop = gradientTopPct.coerceIn(0.05f, 0.80f)
+                val sMid = gradientMidPct.coerceIn(sTop + 0.05f, 0.92f)
+                val sBot = gradientBotPct.coerceIn(sMid + 0.04f, 0.99f)
                 drawRect(
                     brush = Brush.verticalGradient(
                         0.00f to cTop,
-                        0.32f to lerp(cTop, cMid, 0.14f),
-                        0.56f to lerp(cTop, cMid, 0.58f),
-                        0.72f to cMid,
-                        0.87f to lerp(cMid, cBot, 0.68f),
+                        sTop to lerp(cTop, cMid, 0.16f),
+                        ((sTop + sMid) * 0.5f) to lerp(cTop, cMid, 0.62f),
+                        sMid to cMid,
+                        sBot to cBot,
                         1.00f to cBot
                     )
                 )
-                // Soft atmospheric studio horizon glow matching the preview backdrop
+                // Soft horizon glow centered at user's chosen middle %
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            cMid.copy(alpha = 0.34f),
-                            cMid.copy(alpha = 0.12f),
+                            cMid.copy(alpha = 0.30f),
+                            cMid.copy(alpha = 0.10f),
                             Color.Transparent
                         ),
-                        center = Offset(w * 0.50f, h * 0.68f),
-                        radius = maxOf(w, h) * 0.72f
+                        center = Offset(w * 0.50f, h * sMid),
+                        radius = maxOf(w, h) * 0.68f
                     ),
-                    radius = maxOf(w, h) * 0.72f,
-                    center = Offset(w * 0.50f, h * 0.68f)
+                    radius = maxOf(w, h) * 0.68f,
+                    center = Offset(w * 0.50f, h * sMid)
                 )
             }
             // Infinite Tesla V12 dark automotive studio cyclorama with overhead softbox & subtle floor sheen

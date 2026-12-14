@@ -97,17 +97,20 @@ data class LauncherSettings(
     val fuelTankCapacityLiters: Float = 120f,
     val activeObdPids: List<ObdPid> = listOf(
         ObdPid.COOLANT_TEMP,
-        ObdPid.FUEL_LITERS,
-        ObdPid.INTAKE_TEMP,
-        ObdPid.BATTERY_VOLT
+        ObdPid.INTAKE_TEMP
     ),
     val oilPidRemovedV5: Boolean = true,
+    val obdDefaultsV6: Boolean = true,
+    val customHeaderText: String = "Sofim Multijet",
     val tileOpacity: Float = 0.72f,
     val tileBlurEnabled: Boolean = true,
     val wallpaperStyle: WallpaperStyle = WallpaperStyle.CUSTOM_GRADIENT,
     val gradientTopHex: Long = 0xFF0A1428L,
     val gradientMidHex: Long = 0xFF754233L,
     val gradientBotHex: Long = 0xFF080A0FL,
+    val gradientTopPct: Float = 0.34f,
+    val gradientMidPct: Float = 0.68f,
+    val gradientBotPct: Float = 0.90f,
     val customWallpaperUri: String? = null,
     val sortMode: TileSortMode = TileSortMode.MANUAL,
     val githubRepoForOta: String = "andrewu1337-hub/DucatoLauncher"

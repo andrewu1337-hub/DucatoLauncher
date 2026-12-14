@@ -1,6 +1,7 @@
 package com.ducato.launcher
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
@@ -8,12 +9,17 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -26,6 +32,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,6 +51,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -97,6 +105,18 @@ class MainActivity : ComponentActivity() {
     private val mediaPlayingState = mutableStateOf(false)
     private val mediaMutedState = mutableStateOf(false)
     private var mediaReceiverRegistered = false
+
+    private val speedKmhState = mutableIntStateOf(0)
+    private var locationListenerRegistered = false
+
+    private val gpsSpeedListener = LocationListener { loc: Location ->
+        val kmh = if (loc.hasSpeed()) (loc.speed * 3.6f).toInt().coerceAtLeast(0) else 0
+        speedKmhState.intValue = if (kmh < 2) 0 else kmh
+    }
+
+    private val locationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        startGpsSpeedUpdates()
+    }
 
     private val mediaMetadataReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -215,6 +235,7 @@ class MainActivity : ComponentActivity() {
         appWidgetHost.startListening()
         registerMediaReceiver()
         syncAudioState()
+        startGpsSpeedUpdates()
     }
 
     override fun onResume() {
@@ -232,6 +253,28 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         appWidgetHost.stopListening()
         unregisterMediaReceiver()
+        stopGpsSpeedUpdates()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startGpsSpeedUpdates() {
+        if (locationListenerRegistered) return
+        val hasFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine) return
+        val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+        runCatching {
+            if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, gpsSpeedListener)
+                locationListenerRegistered = true
+            }
+        }
+    }
+
+    private fun stopGpsSpeedUpdates() {
+        if (!locationListenerRegistered) return
+        val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+        runCatching { lm.removeUpdates(gpsSpeedListener) }
+        locationListenerRegistered = false
     }
 
     private fun registerMediaReceiver() {
@@ -370,11 +413,14 @@ class MainActivity : ComponentActivity() {
         var headlightsOn by remember { mutableStateOf(false) }
         var fogLightsOn by remember { mutableStateOf(false) }
         var hazardsOn by remember { mutableStateOf(false) }
+        var hoodOpen by remember { mutableStateOf(false) }
+        var frontDoorsOpen by remember { mutableStateOf(false) }
         var rearDoorsOpen by remember { mutableStateOf(false) }
 
         val currentTrack by currentTrackState
         val isMediaPlaying by mediaPlayingState
         val isMediaMuted by mediaMutedState
+        val speedKmh by speedKmhState
 
         // Automatic ignition start/stop when OBD2 connects & ignition turns on!
         LaunchedEffect(obdConnected, obdValues) {
@@ -413,14 +459,14 @@ class MainActivity : ComponentActivity() {
         }
 
         var timeText by remember { mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
-        var dateText by remember { mutableStateOf(SimpleDateFormat("EEE, d MMM", Locale("ru")).format(Date()).uppercase()) }
+        var dateText by remember { mutableStateOf(SimpleDateFormat("dd MM yyyy", Locale.getDefault()).format(Date())) }
         LaunchedEffect(Unit) {
             val tFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
-            val dFmt = SimpleDateFormat("EEE, d MMM", Locale("ru"))
+            val dFmt = SimpleDateFormat("dd MM yyyy", Locale.getDefault())
             while (true) {
                 val now = Date()
                 timeText = tFmt.format(now)
-                dateText = dFmt.format(now).uppercase()
+                dateText = dFmt.format(now)
                 delay(15_000L)
             }
         }
@@ -515,6 +561,9 @@ class MainActivity : ComponentActivity() {
                             gradientTopHex = settings.gradientTopHex,
                             gradientMidHex = settings.gradientMidHex,
                             gradientBotHex = settings.gradientBotHex,
+                            gradientTopPct = settings.gradientTopPct,
+                            gradientMidPct = settings.gradientMidPct,
+                            gradientBotPct = settings.gradientBotPct,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -560,12 +609,12 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
                                 text = timeText,
                                 color = Color(0xFFF8FAFC),
-                                fontSize = 40.sp,
+                                fontSize = 38.sp,
                                 fontWeight = FontWeight.ExtraLight,
                                 letterSpacing = (-0.5).sp
                             )
@@ -574,11 +623,11 @@ class MainActivity : ComponentActivity() {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "$dateText • DUCATO L4H2",
-                                    color = Color(0xB8E2E8F0),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 1.4.sp
+                                    text = dateText,
+                                    color = Color(0xCCF1F5F9),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    letterSpacing = 1.6.sp
                                 )
                                 if (engineRunning) {
                                     Row(
@@ -596,42 +645,51 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            if (settings.obdEnabled) {
-                                Spacer(Modifier.height(6.dp))
+                            // Big Live Speed right under numeric date (tap to grant GPS if needed)
+                            Row(
+                                modifier = Modifier
+                                    .padding(top = 1.dp)
+                                    .clickable {
+                                        locationPermissionLauncher.launch(
+                                            arrayOf(
+                                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                                Manifest.permission.ACCESS_COARSE_LOCATION
+                                            )
+                                        )
+                                    },
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = "$speedKmh",
+                                    color = Color(0xFFF8FAFC),
+                                    fontSize = 44.sp,
+                                    fontWeight = FontWeight.Light,
+                                    lineHeight = 46.sp,
+                                    letterSpacing = (-1.0).sp
+                                )
+                                Text(
+                                    text = "КМ/Ч",
+                                    color = Color(0xB3CBD5E1),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 1.0.sp,
+                                    modifier = Modifier.padding(bottom = 8.dp)
+                                )
+                            }
+
+                            if (settings.obdEnabled && settings.activeObdPids.isNotEmpty()) {
+                                Spacer(Modifier.height(2.dp))
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    // Compact translucent OBD2 status + live PID chips
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(Color(0x6610151E))
-                                            .border(0.7.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Box(
-                                            Modifier
-                                                .size(5.dp)
-                                                .clip(CircleShape)
-                                                .background(if (obdConnected) Color(0xFF34D399) else Color(0xFF64748B))
-                                        )
-                                        Text(
-                                            text = "OBD",
-                                            color = if (obdConnected) Color(0xFF34D399) else Color(0xFF94A3B8),
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-
                                     settings.activeObdPids.take(5).forEach { pid ->
                                         val v = obdValues[pid] ?: "--"
                                         Row(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(Color(0x6610151E))
+                                                .background(Color(0x5510151E))
                                                 .border(0.7.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(10.dp))
                                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -641,6 +699,29 @@ class MainActivity : ComponentActivity() {
                                             Text("$v ${pid.unit}", color = Color(0xFFF1F5F9), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                                         }
                                     }
+                                }
+                            }
+
+                            // Custom text (default "Sofim Multijet") + Transparent Black Scorpion Emblem BELOW OBD — ZERO background!
+                            if (settings.customHeaderText.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.padding(top = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = settings.customHeaderText,
+                                        color = Color(0xEEF8FAFC),
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        letterSpacing = 0.6.sp
+                                    )
+                                    Image(
+                                        painter = painterResource(id = R.drawable.ic_scorpion_black),
+                                        contentDescription = "Scorpion",
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.size(22.dp)
+                                    )
                                 }
                             }
                         }
@@ -686,13 +767,15 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        // Compact Tesla V12 Floating Vehicle Controls Pill (Engine Start/Rev, Lights, Fog, Hazards, Doors)
+                        // Compact Tesla V12 Floating Vehicle Controls Pill (Start/Rev, Lights, Fog, Hazards, Hood, Front & Rear Doors)
                         if (settings.showQuickControls) {
                             FloatingVehicleControlPill(
                                 engineRunning = engineRunning,
                                 headlightsOn = headlightsOn,
                                 fogLightsOn = fogLightsOn,
                                 hazardsOn = hazardsOn,
+                                hoodOpen = hoodOpen,
+                                frontDoorsOpen = frontDoorsOpen,
                                 rearDoorsOpen = rearDoorsOpen,
                                 showDoorsButton = settings.vehicleViewMode == VehicleViewMode.INTERACTIVE_3D,
                                 onEngineClick = {
@@ -724,6 +807,14 @@ class MainActivity : ComponentActivity() {
                                     if (settings.vehicleViewMode == VehicleViewMode.INTERACTIVE_3D) {
                                         sceneController.toggleLight("hazard")
                                     }
+                                },
+                                onHoodClick = {
+                                    hoodOpen = !hoodOpen
+                                    sceneController.toggleDoor("hood")
+                                },
+                                onFrontDoorsClick = {
+                                    frontDoorsOpen = !frontDoorsOpen
+                                    sceneController.toggleDoor("front")
                                 },
                                 onDoorsClick = {
                                     rearDoorsOpen = !rearDoorsOpen
@@ -869,6 +960,8 @@ private fun FloatingVehicleControlPill(
     headlightsOn: Boolean,
     fogLightsOn: Boolean,
     hazardsOn: Boolean,
+    hoodOpen: Boolean,
+    frontDoorsOpen: Boolean,
     rearDoorsOpen: Boolean,
     showDoorsButton: Boolean,
     onEngineClick: () -> Unit,
@@ -876,6 +969,8 @@ private fun FloatingVehicleControlPill(
     onHeadlightsClick: () -> Unit,
     onFogClick: () -> Unit,
     onHazardsClick: () -> Unit,
+    onHoodClick: () -> Unit,
+    onFrontDoorsClick: () -> Unit,
     onDoorsClick: () -> Unit
 ) {
     val pillShape = RoundedCornerShape(22.dp)
@@ -951,6 +1046,20 @@ private fun FloatingVehicleControlPill(
             onClick = onHazardsClick
         )
         if (showDoorsButton) {
+            VehicleActionIcon(
+                icon = Icons.Default.DirectionsCar,
+                contentDescription = "Капот",
+                active = hoodOpen,
+                activeColor = Color(0xFF38BDF8),
+                onClick = onHoodClick
+            )
+            VehicleActionIcon(
+                icon = Icons.Default.MeetingRoom,
+                contentDescription = "Передние двери",
+                active = frontDoorsOpen,
+                activeColor = Color(0xFF34D399),
+                onClick = onFrontDoorsClick
+            )
             VehicleActionIcon(
                 icon = Icons.Default.SensorDoor,
                 contentDescription = "Задние двери",

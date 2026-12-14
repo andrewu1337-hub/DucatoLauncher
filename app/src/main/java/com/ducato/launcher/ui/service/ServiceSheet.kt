@@ -891,9 +891,15 @@ private fun Bmw640iXRayStage(
 
                     Box(modifier = fitModifier) {
                         if (mode == XRayViewMode.BODY) {
-                            // Layer 1: Dark smoked metallic Ducato L4H2 X-Ray
+                            // Layer 1: Dark smoked metallic Ducato L4H2 X-Ray OR Smooth Purple-Gradient Inspection Body!
                             Image(
-                                painter = painterResource(id = R.drawable.ducato_f10_body_base),
+                                painter = painterResource(
+                                    id = if (selectedPart == ServicePartType.TECH_INSPECTION) {
+                                        R.drawable.ducato_f10_body_inspection
+                                    } else {
+                                        R.drawable.ducato_f10_body_base
+                                    }
+                                ),
                                 contentDescription = "Ducato L4H2 X-Ray",
                                 contentScale = ContentScale.FillBounds,
                                 modifier = Modifier.fillMaxSize()
@@ -925,45 +931,10 @@ private fun Bmw640iXRayStage(
                                     )
                             )
 
-                            // Layer 3: Chassis / Tech Inspection Purple Lower-Half Sweep / Engine aura
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                when {
-                                    selectedPart == ServicePartType.TECH_INSPECTION -> {
-                                        // Purple X-Ray highlight covering the lower half of the van along the engine line
-                                        val lineY = size.height * 0.56f
-                                        val botY = size.height * 0.90f
-                                        val leftX = size.width * 0.14f
-                                        val rightX = size.width * 0.86f
-                                        drawRoundRect(
-                                            brush = Brush.verticalGradient(
-                                                colors = listOf(
-                                                    F10Purple.copy(alpha = 0.36f * pulse),
-                                                    F10Purple.copy(alpha = 0.18f * pulse),
-                                                    Color.Transparent
-                                                ),
-                                                startY = lineY,
-                                                endY = botY
-                                            ),
-                                            topLeft = Offset(leftX, lineY),
-                                            size = Size(rightX - leftX, botY - lineY),
-                                            cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx())
-                                        )
-                                        drawLine(
-                                            brush = Brush.horizontalGradient(
-                                                listOf(
-                                                    Color.Transparent,
-                                                    F10Purple.copy(alpha = 0.92f),
-                                                    Color(0xFFE9D5FF),
-                                                    F10Purple.copy(alpha = 0.92f),
-                                                    Color.Transparent
-                                                )
-                                            ),
-                                            start = Offset(leftX, lineY),
-                                            end = Offset(rightX, lineY),
-                                            strokeWidth = 2.0.dp.toPx()
-                                        )
-                                    }
-                                    engineBayActive -> {
+                            // Layer 3: Subtle aura for engine OR crisp hotspots for Shocks/Springs/Lights (Tech Inspection uses the photorealistic purple gradient van body itself!)
+                            if (selectedPart != ServicePartType.TECH_INSPECTION) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    if (engineBayActive) {
                                         val softR = size.minDimension * 0.21f
                                         drawCircle(
                                             brush = Brush.radialGradient(
@@ -978,8 +949,7 @@ private fun Bmw640iXRayStage(
                                             radius = softR,
                                             center = Offset(size.width * 0.295f, size.height * 0.675f)
                                         )
-                                    }
-                                    else -> {
+                                    } else {
                                         chassisHotspotsFor(selectedPart).forEach { spot ->
                                             val c = Offset(size.width * spot.fx, size.height * spot.fy)
                                             val r = size.minDimension * spot.radiusScale * (0.94f + 0.12f * pulse)
@@ -1016,6 +986,26 @@ private fun Bmw640iXRayStage(
                                 modifier = Modifier.fillMaxSize()
                             )
 
+                            // Pixel-Locked Real 3D Texture Mask per Component (dynamically color-tinted by mileage!)
+                            val maskRes = when (selectedPart) {
+                                ServicePartType.ENGINE_OIL -> R.drawable.ducato_engine_mask_oil
+                                ServicePartType.TIMING_BELT -> R.drawable.ducato_engine_mask_belt
+                                ServicePartType.COOLANT -> R.drawable.ducato_engine_mask_coolant
+                                ServicePartType.GEARBOX_OIL -> R.drawable.ducato_engine_mask_gearbox
+                                ServicePartType.POWER_STEERING -> R.drawable.ducato_engine_mask_pas
+                                else -> null
+                            }
+                            if (maskRes != null) {
+                                Image(
+                                    painter = painterResource(id = maskRes),
+                                    contentDescription = selectedPart.title,
+                                    contentScale = ContentScale.FillBounds,
+                                    colorFilter = ColorFilter.tint(glowColor, BlendMode.Modulate),
+                                    alpha = 0.86f + 0.14f * pulse,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -1029,14 +1019,23 @@ private fun Bmw640iXRayStage(
                                     )
                             )
 
-                            // Precision Anatomical Engine Bay Overlays (channels, belt, radiator, gearbox, PAS, reservoirs, glow plugs)
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawEngineAnatomicalOverlay(
-                                    part = selectedPart,
-                                    glowColor = glowColor,
-                                    pulse = pulse
-                                )
+                            // Glow Plugs: 4 crisp glowing diesel glow-plug points on the 4 cylinder head ports
+                            if (selectedPart == ServicePartType.GLOW_PLUGS) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    drawGlowPlugsOverlay(glowColor = glowColor, pulse = pulse)
+                                }
                             }
+
+                            // Right-side Empty/Colorless Coolant (ОЖ) & Power Steering (ГУР) Reservoirs
+                            // Smoothly fill with glowing liquid + pointer arrow when Coolant or PAS is selected!
+                            RightSideReservoirPanel(
+                                selectedPart = selectedPart,
+                                glowColor = glowColor,
+                                pulse = pulse,
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .padding(end = 4.dp, bottom = 18.dp)
+                            )
                         }
                     }
                 }
@@ -1069,364 +1068,179 @@ private fun Bmw640iXRayStage(
                 )
             }
         }
-
-        // Always-Visible Quick Notes Bar so the user can immediately see & log what was replaced
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF12161E))
-                .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
-                .clickable(onClick = onEditClick)
-                .padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Edit,
-                contentDescription = "Заметки",
-                tint = glowColor,
-                modifier = Modifier.size(13.dp)
-            )
-            Text(
-                text = if (record.notes.isNotBlank()) "Заметка: ${record.notes}"
-                else "Заметки: нажмите, чтобы записать, что меняли (бренд, артикул)...",
-                color = if (record.notes.isNotBlank()) F10Text else F10Muted,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-        }
     }
 }
 
 /**
- * Precision Anatomical Overlays calibrated 1:1 to R.drawable.ducato_f10_engine (Fiat 2.3 MultiJet):
- * - Always renders subtle translucent Coolant (ОЖ) & Power Steering (ГУР) reservoirs in the bay
- * - ENGINE_OIL: glowing oil sump + pickup tube + crankshaft gallery + 4 vertical cylinder channels + cam gallery
- * - TIMING_BELT: continuous toothed timing belt loop wrapping both DOHC cam pulleys & crank pulley
- * - COOLANT: full glowing pink/red radiator core + upper/lower hoses + lit expansion reservoir
- * - GEARBOX_OIL: full 6-speed transaxle gearbox casing bath + internal gear rings
- * - POWER_STEERING: lit PAS reservoir + twin hydraulic pressure/return pipes + PAS pump pulley
- * - GLOW_PLUGS: 4 glowing diesel glow-plug points on the 4 cylinder head ports
+ * Right-side Coolant (ОЖ) & Power Steering (ГУР) glass reservoirs:
+ * - Empty & colorless outlines by default
+ * - Smoothly fill with colored fluid + glowing pointer arrow + label when selected!
  */
-private fun DrawScope.drawEngineAnatomicalOverlay(
-    part: ServicePartType,
+@Composable
+private fun RightSideReservoirPanel(
+    selectedPart: ServicePartType,
+    glowColor: Color,
+    pulse: Float,
+    modifier: Modifier = Modifier
+) {
+    val coolantActive = selectedPart == ServicePartType.COOLANT
+    val pasActive = selectedPart == ServicePartType.POWER_STEERING
+
+    val coolantFill by animateFloatAsState(
+        targetValue = if (coolantActive) 0.78f else 0f,
+        animationSpec = tween(520, easing = FastOutSlowInEasing),
+        label = "coolantTankFill"
+    )
+    val pasFill by animateFloatAsState(
+        targetValue = if (pasActive) 0.78f else 0f,
+        animationSpec = tween(520, easing = FastOutSlowInEasing),
+        label = "pasTankFill"
+    )
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        ReservoirTankItem(
+            shortLabel = "ОЖ",
+            calloutLabel = "Антифриз",
+            active = coolantActive,
+            fillFraction = coolantFill,
+            fluidColor = if (coolantActive) glowColor else F10Pink,
+            pulse = pulse
+        )
+        ReservoirTankItem(
+            shortLabel = "ГУР",
+            calloutLabel = "Масло ГУР",
+            active = pasActive,
+            fillFraction = pasFill,
+            fluidColor = if (pasActive) glowColor else F10Yellow,
+            pulse = pulse
+        )
+    }
+}
+
+@Composable
+private fun ReservoirTankItem(
+    shortLabel: String,
+    calloutLabel: String,
+    active: Boolean,
+    fillFraction: Float,
+    fluidColor: Color,
+    pulse: Float
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        // Pointer label + glowing arrow ONLY when active!
+        if (active) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xD80E121A))
+                    .border(0.9.dp, fluidColor.copy(alpha = 0.75f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = calloutLabel,
+                    color = fluidColor,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "→",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+
+        // Translucent empty glass reservoir bottle that fills smoothly from bottom up!
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // Bottle cap
+            Box(
+                modifier = Modifier
+                    .width(14.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
+                    .background(if (active) fluidColor else Color.White.copy(alpha = 0.25f))
+            )
+            Box(
+                modifier = Modifier
+                    .width(28.dp)
+                    .height(38.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0x8810141C))
+                    .border(
+                        width = if (active) 1.4.dp else 1.dp,
+                        color = if (active) fluidColor.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.28f),
+                        shape = RoundedCornerShape(6.dp)
+                    ),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                if (fillFraction > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(fillFraction)
+                            .padding(2.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        fluidColor.copy(alpha = 0.92f * pulse),
+                                        fluidColor.copy(alpha = 0.68f * pulse)
+                                    )
+                                )
+                            )
+                    )
+                }
+                Text(
+                    text = shortLabel,
+                    color = if (active) Color.White else Color.White.copy(alpha = 0.55f),
+                    fontSize = 7.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawGlowPlugsOverlay(
     glowColor: Color,
     pulse: Float
 ) {
     val w = size.width
     val h = size.height
-    fun pt(fx: Float, fy: Float) = Offset(w * fx, h * fy)
-
-    // Helper: draw glowing fluid channel / pipe with soft outer aura + crisp inner core
-    fun drawGlowChannel(path: Path, coreWidthDp: Float, color: Color, alphaScale: Float = 1f) {
-        drawPath(
-            path = path,
-            color = color.copy(alpha = 0.24f * pulse * alphaScale),
-            style = Stroke(width = (coreWidthDp * 3.0f).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-        drawPath(
-            path = path,
-            color = color.copy(alpha = 0.62f * pulse * alphaScale),
-            style = Stroke(width = (coreWidthDp * 1.5f).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-        drawPath(
-            path = path,
-            color = Color.White.copy(alpha = 0.72f * alphaScale),
-            style = Stroke(width = (coreWidthDp * 0.45f).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-    }
-
-    // 0. Always draw subtle Coolant Expansion Reservoir (top-right) & PAS Reservoir (top-left) in engine bay
-    val coolantActive = part == ServicePartType.COOLANT
-    val pasActive = part == ServicePartType.POWER_STEERING
-
-    // Coolant Expansion Tank (top-right, connected to radiator cap)
-    val coolTankCol = if (coolantActive) glowColor else F10Pink.copy(alpha = 0.32f)
-    val coolRectTop = pt(0.865f, 0.165f)
-    val coolTankSize = Size(w * 0.085f, h * 0.155f)
-    drawRoundRect(
-        color = Color(0xFF141922).copy(alpha = if (coolantActive) 0.85f else 0.55f),
-        topLeft = coolRectTop,
-        size = coolTankSize,
-        cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+    val plugs = listOf(
+        Offset(w * 0.422f, h * 0.205f),
+        Offset(w * 0.472f, h * 0.218f),
+        Offset(w * 0.522f, h * 0.232f),
+        Offset(w * 0.574f, h * 0.248f)
     )
-    // Liquid level inside coolant reservoir
-    drawRoundRect(
-        color = coolTankCol.copy(alpha = if (coolantActive) 0.72f * pulse else 0.24f),
-        topLeft = Offset(coolRectTop.x + 2.dp.toPx(), coolRectTop.y + coolTankSize.height * 0.34f),
-        size = Size(coolTankSize.width - 4.dp.toPx(), coolTankSize.height * 0.62f),
-        cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
-    )
-    drawRoundRect(
-        color = if (coolantActive) glowColor else Color.White.copy(alpha = 0.22f),
-        topLeft = coolRectTop,
-        size = coolTankSize,
-        cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
-        style = Stroke(width = if (coolantActive) 1.6.dp.toPx() else 1.dp.toPx())
-    )
-    // Cap on top of coolant tank
-    drawRoundRect(
-        color = if (coolantActive) glowColor else Color(0xFF334155),
-        topLeft = Offset(coolRectTop.x + coolTankSize.width * 0.28f, coolRectTop.y - 5.dp.toPx()),
-        size = Size(coolTankSize.width * 0.44f, 5.dp.toPx()),
-        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-    )
-
-    // Power Steering Reservoir Tank (top-left)
-    val pasTankCol = if (pasActive) glowColor else F10Yellow.copy(alpha = 0.28f)
-    val pasRectTop = pt(0.055f, 0.175f)
-    val pasTankSize = Size(w * 0.075f, h * 0.155f)
-    drawRoundRect(
-        color = Color(0xFF141922).copy(alpha = if (pasActive) 0.85f else 0.55f),
-        topLeft = pasRectTop,
-        size = pasTankSize,
-        cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx())
-    )
-    drawRoundRect(
-        color = pasTankCol.copy(alpha = if (pasActive) 0.72f * pulse else 0.22f),
-        topLeft = Offset(pasRectTop.x + 2.dp.toPx(), pasRectTop.y + pasTankSize.height * 0.36f),
-        size = Size(pasTankSize.width - 4.dp.toPx(), pasTankSize.height * 0.60f),
-        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-    )
-    drawRoundRect(
-        color = if (pasActive) glowColor else Color.White.copy(alpha = 0.22f),
-        topLeft = pasRectTop,
-        size = pasTankSize,
-        cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
-        style = Stroke(width = if (pasActive) 1.6.dp.toPx() else 1.dp.toPx())
-    )
-    drawRoundRect(
-        color = if (pasActive) glowColor else Color(0xFF334155),
-        topLeft = Offset(pasRectTop.x + pasTankSize.width * 0.26f, pasRectTop.y - 5.dp.toPx()),
-        size = Size(pasTankSize.width * 0.48f, 5.dp.toPx()),
-        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-    )
-
-    when (part) {
-        ServicePartType.ENGINE_OIL -> {
-            // Filled glowing Oil Sump / Pan at bottom of engine block
-            val sump = Path().apply {
-                moveTo(w * 0.435f, h * 0.725f)
-                lineTo(w * 0.605f, h * 0.735f)
-                lineTo(w * 0.595f, h * 0.845f)
-                lineTo(w * 0.555f, h * 0.865f)
-                lineTo(w * 0.470f, h * 0.835f)
-                lineTo(w * 0.440f, h * 0.780f)
-                close()
-            }
-            drawPath(
-                path = sump,
-                brush = Brush.verticalGradient(
-                    colors = listOf(glowColor.copy(alpha = 0.42f * pulse), glowColor.copy(alpha = 0.68f * pulse)),
-                    startY = h * 0.72f,
-                    endY = h * 0.87f
-                )
-            )
-            drawPath(sump, color = glowColor.copy(alpha = 0.90f), style = Stroke(width = 1.8.dp.toPx()))
-
-            // Main horizontal crankshaft oil gallery + upper camshaft oil gallery + 4 vertical cylinder channels
-            val channels = Path().apply {
-                // Pickup tube from sump
-                moveTo(w * 0.525f, h * 0.830f)
-                lineTo(w * 0.525f, h * 0.655f)
-                // Main crankshaft gallery
-                moveTo(w * 0.375f, h * 0.610f)
-                lineTo(w * 0.585f, h * 0.665f)
-                // Upper DOHC camshaft oil gallery
-                moveTo(w * 0.385f, h * 0.265f)
-                lineTo(w * 0.590f, h * 0.335f)
-                // 4 vertical oil feeds along the 4 cylinders
-                listOf(
-                    0.422f to (0.620f to 0.278f),
-                    0.472f to (0.635f to 0.295f),
-                    0.522f to (0.648f to 0.312f),
-                    0.572f to (0.662f to 0.328f)
-                ).forEach { (fx, ys) ->
-                    moveTo(w * fx, h * ys.first)
-                    lineTo(w * fx, h * ys.second)
-                }
-            }
-            drawGlowChannel(channels, coreWidthDp = 2.6f, color = glowColor)
-        }
-
-        ServicePartType.TIMING_BELT -> {
-            // Exact closed toothed timing belt loop wrapping DOHC cam pulleys, tensioner, and crank pulley
-            val beltLoop = Path().apply {
-                moveTo(w * 0.618f, h * 0.305f)
-                lineTo(w * 0.662f, h * 0.252f)
-                lineTo(w * 0.678f, h * 0.315f)
-                lineTo(w * 0.656f, h * 0.495f)
-                lineTo(w * 0.666f, h * 0.675f)
-                lineTo(w * 0.642f, h * 0.735f)
-                lineTo(w * 0.620f, h * 0.660f)
-                lineTo(w * 0.625f, h * 0.490f)
-                lineTo(w * 0.602f, h * 0.375f)
-                close()
-            }
-            // Outer belt glow + solid belt band + toothed dashed inner line
-            drawPath(
-                path = beltLoop,
-                color = glowColor.copy(alpha = 0.28f * pulse),
-                style = Stroke(width = 11.dp.toPx(), join = StrokeJoin.Round)
-            )
-            drawPath(
-                path = beltLoop,
-                color = glowColor.copy(alpha = 0.88f * pulse),
-                style = Stroke(width = 4.6.dp.toPx(), join = StrokeJoin.Round)
-            )
-            drawPath(
-                path = beltLoop,
-                color = Color.White.copy(alpha = 0.85f),
-                style = Stroke(
-                    width = 1.8.dp.toPx(),
-                    join = StrokeJoin.Round,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
-                )
-            )
-            // Highlight cam & crank pulley rings
-            listOf(
-                pt(0.625f, 0.355f) to (h * 0.052f),
-                pt(0.662f, 0.305f) to (h * 0.048f),
-                pt(0.646f, 0.668f) to (h * 0.056f)
-            ).forEach { (center, rad) ->
-                drawCircle(color = glowColor.copy(alpha = 0.65f * pulse), radius = rad, center = center, style = Stroke(width = 2.2.dp.toPx()))
-            }
-        }
-
-        ServicePartType.COOLANT -> {
-            // Entire Front Radiator Core filled with glowing translucent Paraflu UP Pink (or Red if overdue!)
-            val radiator = Path().apply {
-                moveTo(w * 0.715f, h * 0.505f)
-                lineTo(w * 0.842f, h * 0.315f)
-                lineTo(w * 0.848f, h * 0.672f)
-                lineTo(w * 0.725f, h * 0.865f)
-                close()
-            }
-            drawPath(
-                path = radiator,
-                brush = Brush.verticalGradient(
-                    colors = listOf(glowColor.copy(alpha = 0.56f * pulse), glowColor.copy(alpha = 0.36f * pulse)),
-                    startY = h * 0.31f,
-                    endY = h * 0.87f
-                )
-            )
-            drawPath(radiator, color = glowColor.copy(alpha = 0.92f), style = Stroke(width = 2.2.dp.toPx(), join = StrokeJoin.Round))
-
-            // Vertical glowing radiator cooling channels
-            for (i in 1..6) {
-                val frac = i / 7f
-                val topX = w * (0.715f + (0.842f - 0.715f) * frac)
-                val topY = h * (0.505f + (0.315f - 0.505f) * frac)
-                val botX = w * (0.725f + (0.848f - 0.725f) * frac)
-                val botY = h * (0.865f + (0.672f - 0.865f) * frac)
-                drawLine(
-                    color = glowColor.copy(alpha = 0.45f * pulse),
-                    start = Offset(topX, topY),
-                    end = Offset(botX, botY),
-                    strokeWidth = 1.3.dp.toPx()
-                )
-            }
-
-            // Upper & lower radiator hoses + overflow hose to expansion reservoir
-            val hoses = Path().apply {
-                // Upper hose
-                moveTo(w * 0.670f, h * 0.330f)
-                quadraticTo(w * 0.745f, h * 0.300f, w * 0.818f, h * 0.320f)
-                // Lower hose
-                moveTo(w * 0.605f, h * 0.748f)
-                quadraticTo(w * 0.665f, h * 0.838f, w * 0.735f, h * 0.865f)
-                // Overflow line to coolant tank
-                moveTo(w * 0.835f, h * 0.305f)
-                quadraticTo(w * 0.855f, h * 0.285f, w * 0.865f, h * 0.275f)
-            }
-            drawGlowChannel(hoses, coreWidthDp = 3.2f, color = glowColor)
-        }
-
-        ServicePartType.GEARBOX_OIL -> {
-            // Full 6-speed transaxle gearbox casing highlight on the left
-            val gearbox = Path().apply {
-                moveTo(w * 0.215f, h * 0.395f)
-                lineTo(w * 0.350f, h * 0.425f)
-                lineTo(w * 0.365f, h * 0.680f)
-                lineTo(w * 0.280f, h * 0.758f)
-                lineTo(w * 0.210f, h * 0.725f)
-                lineTo(w * 0.168f, h * 0.585f)
-                lineTo(w * 0.162f, h * 0.470f)
-                close()
-            }
-            drawPath(
-                path = gearbox,
-                brush = Brush.verticalGradient(
-                    colors = listOf(glowColor.copy(alpha = 0.28f * pulse), glowColor.copy(alpha = 0.58f * pulse)),
-                    startY = h * 0.40f,
-                    endY = h * 0.76f
-                )
-            )
-            drawPath(gearbox, color = glowColor.copy(alpha = 0.90f), style = Stroke(width = 2.2.dp.toPx(), join = StrokeJoin.Round))
-            // Internal gear set rings inside gearbox
-            drawCircle(color = glowColor.copy(alpha = 0.72f * pulse), radius = h * 0.062f, center = pt(0.242f, 0.510f), style = Stroke(width = 2.dp.toPx()))
-            drawCircle(color = glowColor.copy(alpha = 0.72f * pulse), radius = h * 0.072f, center = pt(0.278f, 0.635f), style = Stroke(width = 2.dp.toPx()))
-        }
-
-        ServicePartType.POWER_STEERING -> {
-            // Twin hydraulic pressure & return pipes from PAS Reservoir (left) across to PAS Pump Pulley (right)
-            val pasPipes = Path().apply {
-                // High-pressure supply line
-                moveTo(w * 0.130f, h * 0.265f)
-                quadraticTo(w * 0.260f, h * 0.310f, w * 0.410f, h * 0.440f)
-                quadraticTo(w * 0.560f, h * 0.545f, w * 0.688f, h * 0.605f)
-                // Return line
-                moveTo(w * 0.130f, h * 0.305f)
-                quadraticTo(w * 0.250f, h * 0.360f, w * 0.400f, h * 0.485f)
-                quadraticTo(w * 0.550f, h * 0.588f, w * 0.682f, h * 0.635f)
-            }
-            drawGlowChannel(pasPipes, coreWidthDp = 2.4f, color = glowColor)
-            // PAS Pump pulley glow
-            val pumpPt = pt(0.688f, 0.612f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(glowColor.copy(alpha = 0.55f * pulse), Color.Transparent),
-                    center = pumpPt,
-                    radius = h * 0.085f
+    plugs.forEach { c ->
+        val outerR = h * 0.068f * (0.92f + 0.12f * pulse)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    glowColor.copy(alpha = 0.72f * pulse),
+                    glowColor.copy(alpha = 0.24f * pulse),
+                    Color.Transparent
                 ),
-                radius = h * 0.085f,
-                center = pumpPt
-            )
-            drawCircle(color = glowColor.copy(alpha = 0.90f), radius = h * 0.044f, center = pumpPt, style = Stroke(width = 2.2.dp.toPx()))
-        }
-
-        ServicePartType.GLOW_PLUGS -> {
-            // 4 glowing diesel glow-plug points right on the 4 cylinder head ports!
-            val plugs = listOf(
-                pt(0.422f, 0.205f),
-                pt(0.472f, 0.218f),
-                pt(0.522f, 0.232f),
-                pt(0.574f, 0.248f)
-            )
-            plugs.forEach { c ->
-                val outerR = h * 0.068f * (0.92f + 0.12f * pulse)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            glowColor.copy(alpha = 0.72f * pulse),
-                            glowColor.copy(alpha = 0.24f * pulse),
-                            Color.Transparent
-                        ),
-                        center = c,
-                        radius = outerR
-                    ),
-                    radius = outerR,
-                    center = c
-                )
-                drawCircle(color = glowColor, radius = 6.dp.toPx(), center = c, style = Stroke(width = 1.6.dp.toPx()))
-                drawCircle(color = Color.White, radius = 2.6.dp.toPx(), center = c)
-            }
-        }
-
-        else -> Unit
+                center = c,
+                radius = outerR
+            ),
+            radius = outerR,
+            center = c
+        )
+        drawCircle(color = glowColor, radius = 6.dp.toPx(), center = c, style = Stroke(width = 1.6.dp.toPx()))
+        drawCircle(color = Color.White, radius = 2.6.dp.toPx(), center = c)
     }
 }
 
@@ -1497,6 +1311,68 @@ private fun BmwServiceList(
                     onClick = { onSelectPart(part) },
                     onEditClick = onEditSelected
                 )
+            }
+
+            // Notes section placed cleanly AFTER Техосмотр (ТО) at the bottom of the service list!
+            item(key = "service_notes_footer") {
+                val selRec = records[selectedPart] ?: ServiceRecord(selectedPart)
+                val allLoggedNotes = remember(records) {
+                    ServicePartType.entries.mapNotNull { p ->
+                        val n = records[p]?.notes?.trim().orEmpty()
+                        if (n.isNotEmpty()) p.title to n else null
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(F10Panel)
+                        .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(12.dp))
+                        .clickable(onClick = onEditSelected)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "ЗАМЕТКИ • ${selectedPart.title.uppercase()}",
+                            color = F10CrimsonEdge,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp
+                        )
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Изменить заметки",
+                            tint = F10CrimsonEdge,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    Text(
+                        text = selRec.notes.ifBlank { "Нажмите, чтобы записать, что меняли (бренд, артикул, масло)..." },
+                        color = if (selRec.notes.isNotBlank()) F10Text else F10Muted,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp
+                    )
+                    if (allLoggedNotes.size > 1 || (allLoggedNotes.size == 1 && allLoggedNotes.first().first != selectedPart.title)) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(F10Divider))
+                        allLoggedNotes.forEach { (title, note) ->
+                            if (title != selectedPart.title) {
+                                Text(
+                                    text = "$title: $note",
+                                    color = F10Muted,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

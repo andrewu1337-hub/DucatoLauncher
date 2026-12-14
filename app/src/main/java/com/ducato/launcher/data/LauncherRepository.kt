@@ -36,8 +36,8 @@ class LauncherRepository(private val context: Context) {
         }
         val resolvedQuickControls = if (!loaded.quickControlsInitialized) true else loaded.showQuickControls
         val basePids = loaded.activeObdPids ?: LauncherSettings().activeObdPids
-        val resolvedPids = if (!loaded.oilPidRemovedV5) {
-            basePids.filter { it != ObdPid.OIL_TEMP }
+        val resolvedPids = if (!loaded.obdDefaultsV6) {
+            listOf(ObdPid.COOLANT_TEMP, ObdPid.INTAKE_TEMP)
         } else {
             basePids
         }
@@ -48,14 +48,19 @@ class LauncherRepository(private val context: Context) {
             quickControlsInitialized = true,
             activeObdPids = resolvedPids,
             oilPidRemovedV5 = true,
+            obdDefaultsV6 = true,
+            customHeaderText = loaded.customHeaderText ?: "Sofim Multijet",
             wallpaperStyle = loaded.wallpaperStyle ?: WallpaperStyle.CUSTOM_GRADIENT,
             gradientTopHex = if (loaded.gradientTopHex == 0L) 0xFF0A1428L else loaded.gradientTopHex,
             gradientMidHex = if (loaded.gradientMidHex == 0L) 0xFF754233L else loaded.gradientMidHex,
             gradientBotHex = if (loaded.gradientBotHex == 0L) 0xFF080A0FL else loaded.gradientBotHex,
+            gradientTopPct = if (loaded.gradientTopPct <= 0f) 0.34f else loaded.gradientTopPct.coerceIn(0.05f, 0.85f),
+            gradientMidPct = if (loaded.gradientMidPct <= 0f) 0.68f else loaded.gradientMidPct.coerceIn(0.10f, 0.92f),
+            gradientBotPct = if (loaded.gradientBotPct <= 0f) 0.90f else loaded.gradientBotPct.coerceIn(0.15f, 1.00f),
             sortMode = loaded.sortMode ?: TileSortMode.MANUAL,
             githubRepoForOta = fixedRepo
         )
-        if (!loaded.migratedToClay3d || !loaded.quickControlsInitialized || !loaded.oilPidRemovedV5) {
+        if (!loaded.migratedToClay3d || !loaded.quickControlsInitialized || !loaded.obdDefaultsV6) {
             saveSettings(fixed)
         }
         return fixed

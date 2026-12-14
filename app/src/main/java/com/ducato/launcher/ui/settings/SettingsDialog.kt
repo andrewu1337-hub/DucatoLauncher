@@ -247,6 +247,22 @@ fun RivianSettingsScreen(
                         )
                     )
                 }
+                HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    var customText by remember(settings.customHeaderText) { mutableStateOf(settings.customHeaderText) }
+                    OutlinedTextField(
+                        value = customText,
+                        onValueChange = {
+                            customText = it
+                            onUpdateSettings(settings.copy(customHeaderText = it))
+                        },
+                        label = { Text("Подпись под OBD (на главном экране)") },
+                        placeholder = { Text("Sofim Multijet") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
 
             // 1. DESKTOP & TILES (All Add App / Add Widget / Sort controls live cleanly here!)
@@ -368,38 +384,72 @@ fun RivianSettingsScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Live preview bar of the 3-stop gradient
+                        // Live preview bar of the 3-stop gradient with exact user percentages!
+                        val pTop = settings.gradientTopPct.coerceIn(0.05f, 0.80f)
+                        val pMid = settings.gradientMidPct.coerceIn(pTop + 0.05f, 0.92f)
+                        val pBot = settings.gradientBotPct.coerceIn(pMid + 0.04f, 0.99f)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(36.dp)
+                                .height(46.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(
                                     Brush.verticalGradient(
                                         0.0f to Color(settings.gradientTopHex),
-                                        0.55f to Color(settings.gradientMidHex),
+                                        pTop to Color(settings.gradientTopHex),
+                                        pMid to Color(settings.gradientMidHex),
+                                        pBot to Color(settings.gradientBotHex),
                                         1.0f to Color(settings.gradientBotHex)
                                     )
                                 )
                                 .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
                         )
                         GradientColorRow(
-                            label = "Верх (небо)",
+                            label = "Верх (${(pTop * 100).toInt()}%)",
                             selectedHex = settings.gradientTopHex,
                             swatches = gradientSwatches,
                             onSelect = { onUpdateSettings(settings.copy(gradientTopHex = it)) }
                         )
+                        Slider(
+                            value = pTop,
+                            onValueChange = { v ->
+                                val nextMid = settings.gradientMidPct.coerceAtLeast(v + 0.08f).coerceAtMost(0.92f)
+                                val nextBot = settings.gradientBotPct.coerceAtLeast(nextMid + 0.06f).coerceAtMost(1.0f)
+                                onUpdateSettings(settings.copy(gradientTopPct = v, gradientMidPct = nextMid, gradientBotPct = nextBot))
+                            },
+                            valueRange = 0.05f..0.75f,
+                            colors = SliderDefaults.colors(thumbColor = RivianAmber, activeTrackColor = RivianAmber)
+                        )
                         GradientColorRow(
-                            label = "Середина (горизонт)",
+                            label = "Середина / горизонт (${(pMid * 100).toInt()}%)",
                             selectedHex = settings.gradientMidHex,
                             swatches = gradientSwatches,
                             onSelect = { onUpdateSettings(settings.copy(gradientMidHex = it)) }
                         )
+                        Slider(
+                            value = pMid,
+                            onValueChange = { v ->
+                                val clamped = v.coerceIn(pTop + 0.06f, 0.92f)
+                                val nextBot = settings.gradientBotPct.coerceAtLeast(clamped + 0.05f).coerceAtMost(1.0f)
+                                onUpdateSettings(settings.copy(gradientMidPct = clamped, gradientBotPct = nextBot))
+                            },
+                            valueRange = 0.12f..0.92f,
+                            colors = SliderDefaults.colors(thumbColor = RivianAmber, activeTrackColor = RivianAmber)
+                        )
                         GradientColorRow(
-                            label = "Низ (пол)",
+                            label = "Низ / пол (${(pBot * 100).toInt()}%)",
                             selectedHex = settings.gradientBotHex,
                             swatches = gradientSwatches,
                             onSelect = { onUpdateSettings(settings.copy(gradientBotHex = it)) }
+                        )
+                        Slider(
+                            value = pBot,
+                            onValueChange = { v ->
+                                val clamped = v.coerceIn(pMid + 0.05f, 1.0f)
+                                onUpdateSettings(settings.copy(gradientBotPct = clamped))
+                            },
+                            valueRange = 0.20f..1.0f,
+                            colors = SliderDefaults.colors(thumbColor = RivianAmber, activeTrackColor = RivianAmber)
                         )
                     }
                 }
