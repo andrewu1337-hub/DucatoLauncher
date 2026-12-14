@@ -35,7 +35,7 @@ class LauncherRepository(private val context: Context) {
             val saved = runCatching { gson.fromJson<List<MetroTile>>(json, type) }.getOrNull()
             if (!saved.isNullOrEmpty()) return saved
         }
-        val palette = listOf(0xFF38BDF8L, 0xFF10B981L, 0xFFF59E0BL, 0xFF6366F1L, 0xFF14B8A6L, 0xFFEC4899L)
+        val palette = listOf(0xFFE8A838L, 0xFF34D399L, 0xFF60A5FAL, 0xFF818CF8L, 0xFF2DD4BFL, 0xFFF97316L)
         return installedApps.take(8).mapIndexed { idx, app ->
             MetroTile(
                 id = UUID.randomUUID().toString(),

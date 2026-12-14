@@ -22,6 +22,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -43,50 +44,53 @@ fun LumiaTileGrid(
     onTileLongClick: (MetroTile) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (tiles.isEmpty()) {
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = "Откройте настройки, чтобы добавить приложения",
+                color = Color(0xFF586069),
+                fontSize = 13.sp
+            )
+        }
+        return
+    }
+
     val scrollState = rememberScrollState()
     Box(
         modifier = modifier
             .verticalScroll(scrollState)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
-        LumiaBinPackLayout(tiles = tiles, gapDp = 10) {
+        LumiaBinPackLayout(tiles = tiles, gapDp = 11) {
             tiles.forEach { tile ->
                 key(tile.id) {
                     val accentColor = Color(tile.colorHex)
-                    val shape = RoundedCornerShape(18.dp)
-                    val surfaceAlpha = (tileOpacity * 0.92f).coerceIn(0.28f, 0.95f)
+                    val shape = RoundedCornerShape(20.dp)
+                    val surfaceAlpha = (tileOpacity * 0.94f).coerceIn(0.24f, 0.96f)
 
-                    // Tesla / Rivian frosted dark glass card with subtle accent aura
+                    // Authentic Rivian matte charcoal surface with subtle refined tint
                     val bgBrush = if (blurEnabled) {
                         Brush.linearGradient(
                             colors = listOf(
-                                accentColor.copy(alpha = 0.22f * tileOpacity),
-                                Color(0xFF131924).copy(alpha = surfaceAlpha),
-                                Color(0xFF0C1018).copy(alpha = surfaceAlpha)
+                                accentColor.copy(alpha = 0.14f * tileOpacity),
+                                Color(0xFF151920).copy(alpha = surfaceAlpha),
+                                Color(0xFF11141A).copy(alpha = surfaceAlpha)
                             )
                         )
                     } else {
-                        Brush.linearGradient(
+                        Brush.verticalGradient(
                             colors = listOf(
-                                Color(0xFF18202E).copy(alpha = surfaceAlpha),
-                                Color(0xFF101520).copy(alpha = surfaceAlpha)
+                                Color(0xFF171C24).copy(alpha = surfaceAlpha),
+                                Color(0xFF12161D).copy(alpha = surfaceAlpha)
                             )
                         )
                     }
-
-                    val borderBrush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (blurEnabled) 0.18f else 0.10f),
-                            accentColor.copy(alpha = 0.16f),
-                            Color.White.copy(alpha = 0.04f)
-                        )
-                    )
 
                     Box(
                         modifier = Modifier
                             .clip(shape)
                             .background(bgBrush)
-                            .border(1.dp, borderBrush, shape)
+                            .border(1.dp, Color.White.copy(alpha = 0.07f), shape)
                             .combinedClickable(
                                 onClick = { if (!tile.isWidget) onTileClick(tile) },
                                 onLongClick = { onTileLongClick(tile) }
@@ -109,50 +113,38 @@ fun LumiaTileGrid(
                                 )
                             }
                         } else {
-                            // Subtle accent indicator dot in top-right on medium/wide cards
-                            if (tile.size != TileSize.SMALL) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(12.dp)
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(accentColor.copy(alpha = 0.85f))
-                                )
-                            }
-
                             when (tile.size) {
                                 TileSize.WIDE -> {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            .padding(horizontal = 18.dp, vertical = 14.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
                                     ) {
+                                        // Subtle Rivian accent pillar
+                                        Box(
+                                            modifier = Modifier
+                                                .width(3.dp)
+                                                .height(26.dp)
+                                                .clip(CircleShape)
+                                                .background(accentColor.copy(alpha = 0.85f))
+                                        )
                                         TileIconBadge(
                                             tile = tile,
                                             drawable = appIcons[tile.packageName],
-                                            accentColor = accentColor,
-                                            badgeSize = 52.dp,
+                                            badgeSize = 50.dp,
                                             iconSize = 36.dp
                                         )
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(
-                                                text = tile.customLabel,
-                                                color = Color(0xFFF8FAFC),
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "Нажмите для запуска",
-                                                color = Color(0xFF94A3B8),
-                                                fontSize = 11.sp,
-                                                maxLines = 1
-                                            )
-                                        }
+                                        Text(
+                                            text = tile.customLabel,
+                                            color = Color(0xFFF3F4F6),
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
                                     }
                                 }
 
@@ -160,20 +152,19 @@ fun LumiaTileGrid(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .padding(12.dp)
+                                            .padding(14.dp)
                                     ) {
                                         Box(modifier = Modifier.align(Alignment.TopStart)) {
                                             TileIconBadge(
                                                 tile = tile,
                                                 drawable = appIcons[tile.packageName],
-                                                accentColor = accentColor,
                                                 badgeSize = 46.dp,
-                                                iconSize = 32.dp
+                                                iconSize = 34.dp
                                             )
                                         }
                                         Text(
                                             text = tile.customLabel,
-                                            color = Color(0xFFF1F5F9),
+                                            color = Color(0xFFE5E7EB),
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1,
@@ -194,17 +185,16 @@ fun LumiaTileGrid(
                                         TileIconBadge(
                                             tile = tile,
                                             drawable = appIcons[tile.packageName],
-                                            accentColor = accentColor,
-                                            badgeSize = 38.dp,
-                                            iconSize = 26.dp
+                                            badgeSize = 40.dp,
+                                            iconSize = 28.dp
                                         )
                                         if (tile.customLabel.isNotBlank()) {
                                             Spacer(Modifier.height(4.dp))
                                             Text(
                                                 text = tile.customLabel,
-                                                color = Color(0xFFE2E8F0),
+                                                color = Color(0xFFD1D5DB),
                                                 fontSize = 10.sp,
-                                                fontWeight = FontWeight.Medium,
+                                                fontWeight = FontWeight.Normal,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -224,17 +214,15 @@ fun LumiaTileGrid(
 private fun TileIconBadge(
     tile: MetroTile,
     drawable: Drawable?,
-    accentColor: Color,
-    badgeSize: androidx.compose.ui.unit.Dp,
-    iconSize: androidx.compose.ui.unit.Dp
+    badgeSize: Dp,
+    iconSize: Dp
 ) {
     val badgeShape = RoundedCornerShape(13.dp)
     Box(
         modifier = Modifier
             .size(badgeSize)
             .clip(badgeShape)
-            .background(Color(0xFF0A0E15).copy(alpha = 0.65f))
-            .border(1.dp, accentColor.copy(alpha = 0.25f), badgeShape),
+            .background(Color(0xFF0B0D10).copy(alpha = 0.55f)),
         contentAlignment = Alignment.Center
     ) {
         if (tile.customIconUri != null) {
@@ -261,7 +249,7 @@ private fun TileIconBadge(
             Icon(
                 Icons.Default.Apps,
                 contentDescription = null,
-                tint = Color(0xFFE2E8F0),
+                tint = Color(0xFFE5E7EB),
                 modifier = Modifier.size(iconSize)
             )
         }
@@ -341,19 +329,19 @@ fun TileEditorDialog(
     var size by remember(tile.id) { mutableStateOf(tile.size) }
     var colorHex by remember(tile.id) { mutableStateOf(tile.colorHex) }
 
-    // Modern Tesla / Rivian automotive accent palette
+    // Refined Rivian muted automotive palette
     val colors = listOf(
-        0xFF38BDF8L, 0xFF10B981L, 0xFFF59E0BL, 0xFF6366F1L,
-        0xFF14B8A6L, 0xFFEC4899L, 0xFFEF4444L, 0xFF94A3B8L, 0xFF475569L
+        0xFFE8A838L, 0xFF34D399L, 0xFF60A5FAL, 0xFF818CF8L,
+        0xFFF97316L, 0xFFEF4444L, 0xFF2DD4BFL, 0xFF94A3B8L, 0xFF475569L
     )
 
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
-        containerColor = Color(0xFF0E131D),
-        titleContentColor = Color(0xFFF8FAFC),
-        textContentColor = Color(0xFFCBD5E1),
-        title = { Text("Настройка карточки", fontWeight = FontWeight.SemiBold, fontSize = 18.sp) },
+        containerColor = Color(0xFF14181F),
+        titleContentColor = Color(0xFFF3F4F6),
+        textContentColor = Color(0xFFD1D5DB),
+        title = { Text("Плитка", fontWeight = FontWeight.SemiBold, fontSize = 18.sp) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (!tile.isWidget) {
@@ -366,21 +354,30 @@ fun TileEditorDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                Text("Размер", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xFF94A3B8))
+                Text("Размер", fontSize = 12.sp, color = Color(0xFF8B949E))
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     TileSize.entries.forEach { option ->
-                        FilterChip(
-                            selected = size == option,
-                            onClick = { size = option },
-                            shape = RoundedCornerShape(12.dp),
-                            label = { Text(option.label.substringBefore(" "), fontSize = 12.sp) }
-                        )
+                        val selected = size == option
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (selected) Color(0xFFE8A838) else Color(0xFF1E242E))
+                                .clickable { size = option }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = option.label.substringBefore(" "),
+                                color = if (selected) Color(0xFF0B0D10) else Color(0xFFE5E7EB),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
                 }
-                Text("Акцент свечения", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xFF94A3B8))
+                Text("Оттенок", fontSize = 12.sp, color = Color(0xFF8B949E))
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -388,12 +385,12 @@ fun TileEditorDialog(
                     colors.forEach { hex ->
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(28.dp)
                                 .clip(CircleShape)
                                 .background(Color(hex))
                                 .then(
                                     if (colorHex == hex) Modifier.border(2.5.dp, Color.White, CircleShape)
-                                    else Modifier.border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+                                    else Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
                                 )
                                 .clickable { colorHex = hex }
                         )
@@ -409,11 +406,11 @@ fun TileEditorDialog(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Своя иконка", fontSize = 12.sp)
+                            Text("Иконка", fontSize = 12.sp, color = Color(0xFFE5E7EB))
                         }
                     }
-                    IconButton(onClick = onMoveUp) { Icon(Icons.Default.ArrowUpward, "Выше", tint = Color(0xFFE2E8F0)) }
-                    IconButton(onClick = onMoveDown) { Icon(Icons.Default.ArrowDownward, "Ниже", tint = Color(0xFFE2E8F0)) }
+                    IconButton(onClick = onMoveUp) { Icon(Icons.Default.ArrowUpward, "Выше", tint = Color(0xFFE5E7EB)) }
+                    IconButton(onClick = onMoveDown) { Icon(Icons.Default.ArrowDownward, "Ниже", tint = Color(0xFFE5E7EB)) }
                     IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Удалить", tint = Color(0xFFEF4444)) }
                 }
             }
@@ -422,13 +419,13 @@ fun TileEditorDialog(
             Button(
                 onClick = { onSave(tile.copy(customLabel = label, size = size, colorHex = colorHex)) },
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF38BDF8), contentColor = Color(0xFF070A10))
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE8A838), contentColor = Color(0xFF0B0D10))
             ) {
                 Text("Сохранить", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена", color = Color(0xFF94A3B8)) }
+            TextButton(onClick = onDismiss) { Text("Отмена", color = Color(0xFF8B949E)) }
         }
     )
 }

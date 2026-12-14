@@ -37,50 +37,43 @@ fun ServiceXRayPanel(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        "ДИАГНОСТИКА И ТО",
-                        color = Color(0xFFF8FAFC),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        letterSpacing = 1.2.sp
-                    )
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF38BDF8).copy(alpha = 0.16f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text("X-RAY", color = Color(0xFF38BDF8), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Spacer(Modifier.height(2.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
-                    "Выберите узел для подсветки на 3D-скелете",
-                    color = Color(0xFF64748B),
-                    fontSize = 11.sp
+                    "СЕРВИС И ТО",
+                    color = Color(0xFFF3F4F6),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    letterSpacing = 1.4.sp
                 )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFFE8A838).copy(alpha = 0.16f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                ) {
+                    Text("X-RAY", color = Color(0xFFE8A838), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
             }
             Box(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
+                    .background(Color(0xFF161B23))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape)
                     .clickable(onClick = onCloseXRay),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Close, contentDescription = "Закрыть ТО", tint = Color(0xFFE2E8F0), modifier = Modifier.size(18.dp))
+                Icon(Icons.Default.Close, contentDescription = "Закрыть", tint = Color(0xFFE5E7EB), modifier = Modifier.size(17.dp))
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -96,13 +89,10 @@ fun ServiceXRayPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(cardShape)
-                        .background(
-                            if (isSelected) accent.copy(alpha = 0.14f)
-                            else Color(0xFF131924).copy(alpha = 0.82f)
-                        )
+                        .background(if (isSelected) accent.copy(alpha = 0.12f) else Color(0xFF14181F))
                         .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) accent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.07f),
+                            width = 1.dp,
+                            color = if (isSelected) accent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.06f),
                             shape = cardShape
                         )
                         .clickable { onSelectPart(part) }
@@ -113,31 +103,30 @@ fun ServiceXRayPanel(
                         modifier = Modifier
                             .size(10.dp)
                             .clip(CircleShape)
-                            .background(if (part == ServicePartType.TIMING_BELT) Color(0xFF334155) else accent)
-                            .border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape)
+                            .background(if (part == ServicePartType.TIMING_BELT) Color(0xFF475569) else accent)
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(part.title, color = Color(0xFFF8FAFC), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(part.title, color = Color(0xFFF3F4F6), fontWeight = FontWeight.Medium, fontSize = 14.sp)
                         val kmText = if (rec.lastChangedMileageKm > 0) "${rec.lastChangedMileageKm} км" else "пробег не указан"
                         val nextText = if (rec.nextChangeMileageKm > 0) " → ${rec.nextChangeMileageKm} км" else ""
-                        Text("${rec.lastChangedDate} • $kmText$nextText", color = Color(0xFF94A3B8), fontSize = 11.sp)
+                        Text("${rec.lastChangedDate} • $kmText$nextText", color = Color(0xFF8B949E), fontSize = 11.sp)
                         if (rec.notes.isNotBlank()) {
-                            Text(rec.notes, color = Color(0xFFCBD5E1), fontSize = 11.sp, maxLines = 1)
+                            Text(rec.notes, color = Color(0xFFD1D5DB), fontSize = 11.sp, maxLines = 1)
                         }
                     }
                     Box(
                         modifier = Modifier
                             .size(34.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF38BDF8).copy(alpha = 0.12f))
+                            .background(Color.White.copy(alpha = 0.06f))
                             .clickable {
                                 onSelectPart(part)
                                 editingPart = part
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Edit, contentDescription = "Редактировать", tint = Color(0xFF38BDF8), modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Edit, contentDescription = "Редактировать", tint = Color(0xFFE8A838), modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -154,8 +143,8 @@ fun ServiceXRayPanel(
         AlertDialog(
             onDismissRequest = { editingPart = null },
             shape = RoundedCornerShape(24.dp),
-            containerColor = Color(0xFF0E131D),
-            titleContentColor = Color(0xFFF8FAFC),
+            containerColor = Color(0xFF14181F),
+            titleContentColor = Color(0xFFF3F4F6),
             title = { Text(part.title, fontWeight = FontWeight.SemiBold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -203,10 +192,10 @@ fun ServiceXRayPanel(
                         editingPart = null
                     },
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF38BDF8), contentColor = Color(0xFF070A10))
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE8A838), contentColor = Color(0xFF0B0D10))
                 ) { Text("Сохранить", fontWeight = FontWeight.SemiBold) }
             },
-            dismissButton = { TextButton(onClick = { editingPart = null }) { Text("Отмена", color = Color(0xFF94A3B8)) } }
+            dismissButton = { TextButton(onClick = { editingPart = null }) { Text("Отмена", color = Color(0xFF8B949E)) } }
         )
     }
 }

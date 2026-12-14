@@ -1,18 +1,20 @@
 package com.ducato.launcher.ui.scene
 
 import android.annotation.SuppressLint
-import android.graphics.Color
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.webkit.WebViewAssetLoader
 
 class Ducato3DController {
     internal var webView: WebView? = null
@@ -51,24 +53,25 @@ fun Ducato3DView(
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
+            val assetLoader = WebViewAssetLoader.Builder()
+                .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(ctx))
+                .build()
+
             WebView(ctx).apply {
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
-                setBackgroundColor(Color.TRANSPARENT)
+                // Solid Rivian charcoal matches WebGL alpha:false -> 100% reliable on all Android GPUs
+                setBackgroundColor(0xFF0B0D10.toInt())
                 overScrollMode = View.OVER_SCROLL_NEVER
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
 
                 settings.apply {
                     javaScriptEnabled = true
-                    allowFileAccess = true
-                    @Suppress("DEPRECATION")
-                    allowFileAccessFromFileURLs = true
-                    @Suppress("DEPRECATION")
-                    allowUniversalAccessFromFileURLs = true
                     domStorageEnabled = true
+                    allowFileAccess = true
                     cacheMode = WebSettings.LOAD_NO_CACHE
                 }
 
@@ -77,6 +80,13 @@ fun Ducato3DView(
                 }
 
                 webViewClient = object : WebViewClient() {
+                    override fun shouldInterceptRequest(
+                        view: WebView?,
+                        request: WebResourceRequest
+                    ): WebResourceResponse? {
+                        return assetLoader.shouldInterceptRequest(request.url)
+                    }
+
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
                         controller.onPageReady()
@@ -96,7 +106,7 @@ fun Ducato3DView(
 
                 controller.webView = this
                 controller.pageLoaded = false
-                loadUrl("file:///android_asset/ducato3d/index.html")
+                loadUrl("https://appassets.androidplatform.net/assets/ducato3d/index.html")
             }
         },
         update = { wv ->

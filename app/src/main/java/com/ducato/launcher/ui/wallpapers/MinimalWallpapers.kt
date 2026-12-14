@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -16,56 +15,33 @@ import kotlin.random.Random
 @Composable
 fun MinimalWallpaperCanvas(style: WallpaperStyle, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier.fillMaxSize()) {
-        // Deep automotive obsidian gradient (Tesla / Rivian studio background)
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFF0A0F18),
-                    Color(0xFF070A10),
-                    Color(0xFF05070B)
-                )
-            )
-        )
+        // Pure Rivian deep charcoal canvas matching 3D studio seamlessly
+        drawRect(Color(0xFF0B0D10))
 
-        // Subtle studio radial spotlight behind the 3D Ducato in the upper half
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFF1E3A5F).copy(alpha = 0.28f),
-                    Color(0xFF0F172A).copy(alpha = 0.12f),
-                    Color.Transparent
-                ),
-                center = Offset(size.width * 0.5f, size.height * 0.23f),
-                radius = size.width * 0.85f
-            ),
-            radius = size.width * 0.85f,
-            center = Offset(size.width * 0.5f, size.height * 0.23f)
-        )
-
-        val accent = Color(0xFFFFFFFF).copy(alpha = 0.035f)
-        val accentStrong = Color(0xFF38BDF8).copy(alpha = 0.06f)
+        val lineTint = Color.White.copy(alpha = 0.028f)
+        val warmTint = Color(0xFFE8A838).copy(alpha = 0.045f)
 
         when (style) {
             WallpaperStyle.MINIMAL_LINES -> {
-                val step = 64f
+                val step = 68f
                 var y = -size.width
                 while (y < size.height + size.width) {
-                    drawLine(accent, Offset(0f, y), Offset(size.width, y - size.width * 0.42f), strokeWidth = 1.2f)
+                    drawLine(lineTint, Offset(0f, y), Offset(size.width, y - size.width * 0.40f), strokeWidth = 1.1f)
                     y += step
                 }
             }
             WallpaperStyle.MINIMAL_SQUARES -> {
-                val cell = 96f
+                val cell = 98f
                 val pad = 18f
                 var x = 0f
                 while (x < size.width) {
                     var y = 0f
                     while (y < size.height) {
                         drawRect(
-                            color = if (((x + y).toInt() / 96) % 4 == 0) accentStrong else accent,
+                            color = if (((x + y).toInt() / 98) % 5 == 0) warmTint else lineTint,
                             topLeft = Offset(x + pad, y + pad),
                             size = Size(cell - pad * 2, cell - pad * 2),
-                            style = Stroke(width = 1.2f)
+                            style = Stroke(width = 1.1f)
                         )
                         y += cell
                     }
@@ -73,7 +49,7 @@ fun MinimalWallpaperCanvas(style: WallpaperStyle, modifier: Modifier = Modifier)
                 }
             }
             WallpaperStyle.MINIMAL_RHOMBS -> {
-                val step = 96f
+                val step = 98f
                 val path = Path()
                 var x = -step
                 while (x < size.width + step) {
@@ -85,7 +61,7 @@ fun MinimalWallpaperCanvas(style: WallpaperStyle, modifier: Modifier = Modifier)
                         path.lineTo(x, y + step / 2)
                         path.lineTo(x - step / 2, y)
                         path.close()
-                        drawPath(path, accent, style = Stroke(width = 1.1f))
+                        drawPath(path, lineTint, style = Stroke(width = 1.0f))
                         y += step
                     }
                     x += step
@@ -93,11 +69,11 @@ fun MinimalWallpaperCanvas(style: WallpaperStyle, modifier: Modifier = Modifier)
             }
             WallpaperStyle.MINIMAL_STARS -> {
                 val rng = Random(2015)
-                repeat(95) {
+                repeat(90) {
                     val sx = rng.nextFloat() * size.width
                     val sy = rng.nextFloat() * size.height
-                    val r = rng.nextFloat() * 1.9f + 0.6f
-                    val alpha = rng.nextFloat() * 0.35f + 0.08f
+                    val r = rng.nextFloat() * 1.8f + 0.5f
+                    val alpha = rng.nextFloat() * 0.28f + 0.06f
                     drawCircle(Color.White.copy(alpha = alpha), radius = r, center = Offset(sx, sy))
                 }
             }
